@@ -34,11 +34,12 @@ Success means:
 | 8 | Security: PIN per role on dashboard login (currently passwordless) | 💡 owner decision |
 
 ### Phase 7 checklist (owner confirmed the Railway plan is paid, 2026-12-10)
-- [ ] Railway service env: `BOT_TOKEN` (= the old student bot token), remove `STAFF_BOT_TOKEN`, keep `TELEGRAM_MODE=webhook`, `TELEGRAM_WEBHOOK_URL`, `TELEGRAM_WEBHOOK_SECRET`, `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `CORS_ORIGIN`.
-- [ ] Deploy; confirm `/api/health` is green and logs show `bot webhook registered at …/api/telegram/bot`.
-- [ ] Old staff bot: call `deleteWebhook` for its token once (or revoke it in @BotFather) and tell staff to use the main bot.
-- [ ] Vercel: set `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_BOT_USERNAME`.
-- [ ] Smoke test: student writes → staff gets notification → staff replies → student sees reply text in the notification.
+- [x] Railway service env: `BOT_TOKEN` (= the old student bot token), `STAFF_BOT_TOKEN` and `STUDENT_BOT_TOKEN` removed; webhook, DB and JWT vars kept. `CORS_ORIGIN` is unset on purpose: `main.ts` already allows `*.vercel.app`.
+- [x] Deploy; `/api/health` green, logs show `bot webhook registered at …/api/telegram/bot`, migrations applied.
+- [x] Old staff bot (@staff25botfeedbackbot): `deleteWebhook` done. **Owner:** tell staff to use @feedbackschool25bot (optionally revoke the old token in @BotFather).
+- [x] Vercel (project `feedbackschool`): `NEXT_PUBLIC_API_URL` → Railway; `NEXT_PUBLIC_BOT_USERNAME=feedbackschool25bot` added (Production + Preview), production rebuilt.
+- [ ] Smoke test with real people: student writes → staff gets notification → staff replies → student sees reply text in the notification. **Owner** (needs real Telegram accounts).
+- [ ] Railway CLI warns that `railway.json` (Config as Code) is deprecated in favour of `.railway/railway.ts`; deploys still use the Dockerfile today. Migrate before Railway stops reading it.
 
 ## Rules for working through the plan
 - One phase at a time; finish, verify, record, then move on.
@@ -48,6 +49,12 @@ Success means:
 ---
 
 ## Change log (newest first)
+
+### 2026-12-10 · Phase 7: production live on the unified bot
+- Push `1366fd2` auto-deployed on Railway (service `feedbackschool`, project `exquisite-magic`); migrations `20261120000000_slim_indexes` and `20261203000000_mark_delivered_staff_replies` applied, admin provisioned.
+- Env: `BOT_TOKEN` set from the student token (copied server-side, never printed); `STAFF_BOT_TOKEN` and `STUDENT_BOT_TOKEN` deleted; redeployed (`9877df9a`), health green, webhook `…/api/telegram/bot` registered with 0 pending updates and no errors.
+- Old staff bot webhook deleted. Vercel: bot username added, production rebuilt; landing links to `t.me/feedbackschool25bot`, live frontend calls the Railway API, API answers 401 (not a CORS error) to the Vercel origin.
+- Not done: real-person smoke test (owner).
 
 ### 2026-12-10 · Railway unfrozen, work committed
 - Owner: "I paid for railway, now work on it. commit the changes and git push them to main branch." Rule 11 (Railway freeze) lifted; Phase 7 started.
