@@ -6,6 +6,7 @@ import { MessagesService } from '../../messages/messages.service';
 import { UsersService } from '../../users/users.service';
 import { BotSession, BotState } from '../types/session';
 import { BotKit, escapeHtml } from './kit';
+import { PanelButton } from './panel-button';
 import { BTN, COMMON, LEGACY_BTN, T, ago, category, preview, roleLabel, staffStatus, when } from './texts';
 
 export type StaffContext = Context & { staffUser?: CurrentUser };
@@ -28,6 +29,7 @@ export class StaffFlow {
     private readonly conversationsService: ConversationsService,
     private readonly messagesService: MessagesService,
     private readonly usersService: UsersService,
+    private readonly panel: PanelButton,
   ) {}
 
   private staff(ctx: Context): CurrentUser {
@@ -41,6 +43,8 @@ export class StaffFlow {
     const home = async (ctx: Context) => {
       kit.ack(ctx);
       kit.reset(ctx.from!.id);
+      // Re-applied on every /start, so a newly added staff member gets the Panel button at once.
+      void this.panel.show(ctx.from!.id);
       await this.sendHome(ctx);
     };
     const cancel = async (ctx: Context) => {
@@ -104,7 +108,7 @@ export class StaffFlow {
         .then((r) => r.meta.total),
     ]);
     const name = escapeHtml(user.displayName || ctx.from?.first_name || 'hurmatli xodim');
-    await this.kit.render(ctx, T.welcome(name, role, waiting), mainMenu(), { forceNew: true });
+    await this.kit.render(ctx, T.welcome(name, role, waiting, this.panel.isEnabled), mainMenu(), { forceNew: true });
   }
 
   private async sendList(ctx: Context, filter: Filter, page: number) {

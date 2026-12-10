@@ -9,6 +9,7 @@ import { MessagesService } from '../messages/messages.service';
 import { UsersService } from '../users/users.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SchoolBot } from './bot/school.bot';
+import { PanelButton } from './bot/panel-button';
 
 type WebhookHandler = (request: Request, response: Response) => unknown;
 
@@ -101,9 +102,11 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       // Transparently waits out Telegram 429 / 5xx instead of dropping the update.
       bot.api.config.use(autoRetry({ maxRetryAttempts: 3, maxDelaySeconds: 10 }));
       bot.catch((err) => this.handleBotError(err));
-      new SchoolBot(bot, this.conversationsService, this.messagesService, this.usersService);
+      const panel = new PanelButton(bot.api, this.config.get<string>('DASHBOARD_URL'));
+      new SchoolBot(bot, this.conversationsService, this.messagesService, this.usersService, panel);
       this.bot = bot;
       void this.setCommands(bot);
+      void this.syncPanelButtons(panel);
 
       if (this.webhookMode) {
         const secret = this.config.get<string>('TELEGRAM_WEBHOOK_SECRET')!;
@@ -134,6 +137,15 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
         { command: 'id', description: 'Telegram ID raqamim (xodimlar uchun)' },
       ])
       .catch(() => {});
+  }
+
+  /** Active staff get the Panel menu button, disabled staff lose it. Runs once per start; /start re-applies it. */
+  private async syncPanelButtons(panel: PanelButton) {
+    const chats = await this.usersService.listStaffChats().catch(() => []);
+    for (const { telegramId, isActive } of chats) {
+      if (!telegramId) continue;
+      await (isActive ? panel.show(telegramId) : panel.hide(telegramId));
+    }
   }
 
   handleWebhook(path: string, request: Request, response: Response) {

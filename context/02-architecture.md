@@ -40,6 +40,9 @@
 **Staff replies (bot or dashboard)**
 `addMessage` → status `ANSWERED` + message + STUDENT job, one transaction → outbox loads every unread staff message of that conversation, sends **one** notification containing the text(s), signed with the role name, then sets `readAt` on them.
 
+**Dashboard inside the bot (Telegram Mini App)**
+Active staff get a per-chat menu button "Panel" (`telegram/bot/panel-button.ts`, `setChatMenuButton` with their `chat_id`, so students never see it). It is applied on every bot start to all staff chats, re-applied on staff `/start`, and reset to default when a disabled staff member writes. It opens `DASHBOARD_URL/tg`; that page reads Telegram's signed `tgWebAppData` from the URL fragment and posts it to `POST /api/auth/telegram`, which checks the HMAC with the bot token (`auth/telegram-init-data.ts`, max age 1 h) and issues the normal JWT for the active STAFF/ADMIN account with that Telegram ID. No Telegram JS SDK is loaded.
+
 **Identity**
 `findByTelegramId` is cached 60 s (also caches "not found" for 30 s). Cache entries are cleared when a student account is created, a staff member is added/enabled/disabled, or an admin is synced.
 
@@ -52,6 +55,7 @@
 | Variable | Use |
 |---|---|
 | `BOT_TOKEN` | The single bot. Falls back to `STUDENT_BOT_TOKEN`. |
+| `DASHBOARD_URL` | HTTPS dashboard address for the staff "Panel" button (Mini App). Unset or non-HTTPS = button off. |
 | `ADMIN_TELEGRAM_IDS` | Comma-separated IDs synced as ADMIN on start. |
 | `TELEGRAM_MODE`, `TELEGRAM_WEBHOOK_URL`, `TELEGRAM_WEBHOOK_SECRET` | Transport. |
 | `DATABASE_URL`, `DIRECT_URL` | Postgres (pooler / direct for migrations). |

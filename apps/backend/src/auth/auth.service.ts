@@ -1,5 +1,7 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { verifyTelegramInitData } from './telegram-init-data';
 import { UserRole, CurrentUser } from '@psychology/types';
 import { PrismaService } from '../database/prisma.service';
 import { LoginDto } from './dto/login.dto';
@@ -16,7 +18,46 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly auditService: AuditService,
+    private readonly config: ConfigService,
   ) {}
+
+  /**
+   * Sign-in for the dashboard opened inside the bot (Telegram Mini App).
+   * Telegram signs the launch data with the bot token, so only a real, active staff
+   * account added in Sozlamalar gets in — no password, no role picker.
+   */
+  async telegramLogin(initData: string): Promise<{ user: CurrentUser; token: string }> {
+    const botToken = (this.config.get<string>('BOT_TOKEN') || this.config.get<string>('STUDENT_BOT_TOKEN'))?.trim();
+    const telegramId = botToken ? verifyTelegramInitData(initData, botToken) : null;
+    if (!telegramId) throw new UnauthorizedException('Telegram orqali kirish tasdiqlanmadi. Panelni botdan qayta oching.');
+
+    const user = await this.prisma.user.findUnique({ where: { telegramId } });
+    if (!user || !user.isActive || (user.role !== UserRole.STAFF && user.role !== UserRole.ADMIN)) {
+      throw new UnauthorizedException('Bu Telegram hisobi xodim sifatida qo‘shilmagan.');
+    }
+
+    const token = this.jwtService.sign({ sub: user.id, role: user.role, credentialVersion: user.credentialVersion });
+    await this.auditService.record({
+      actorId: user.id,
+      action: 'STAFF_LOGIN',
+      targetType: 'USER',
+      targetId: user.id,
+      metadata: { method: 'TELEGRAM_MINI_APP' },
+    });
+
+    return {
+      user: {
+        id: user.id,
+        telegramId: user.telegramId,
+        email: user.email,
+        role: user.role,
+        staffRoleId: user.staffRoleId,
+        displayName: user.displayName,
+        studentIdentifier: user.studentIdentifier,
+      },
+      token,
+    };
+  }
 
   async validateStaffLogin(dto: LoginDto): Promise<{ user: CurrentUser; token: string }> {
     const email = dto.email.trim().toLowerCase();

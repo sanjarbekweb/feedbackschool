@@ -86,6 +86,15 @@ export class UsersService {
     return user;
   }
 
+  /** Telegram chats of every staff/admin account, for per-chat bot settings (the Panel button). */
+  async listStaffChats() {
+    return this.prisma.user.findMany({
+      where: { role: { in: [UserRole.STAFF, UserRole.ADMIN] }, telegramId: { not: null } },
+      select: { telegramId: true, isActive: true },
+      take: 200,
+    });
+  }
+
   async listStudents(
     page = 1,
     limit = 20,

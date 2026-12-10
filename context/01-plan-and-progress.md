@@ -50,6 +50,15 @@ Success means:
 
 ## Change log (newest first)
 
+### 2026-12-10 · Dashboard inside the bot (staff "Panel" button + Telegram sign-in)
+- Owner asked how to add the dashboard to the bot; chose the staff-only Mini App with automatic sign-in.
+- **Bot**: per-chat menu button "Panel" for active staff only (set on startup for all staff chats, on staff `/start`; reset when a disabled staff member writes). Staff welcome mentions it. Global BotFather menu button deliberately not used: students would see it.
+- **API**: `POST /api/auth/telegram` verifies Telegram's signed `initData` (HMAC with `BOT_TOKEN`, ≤ 1 h old) and signs in the active STAFF/ADMIN account with that Telegram ID; students, disabled and unknown accounts get 401. Throttled 10/min. Audit `STAFF_LOGIN` with method `TELEGRAM_MINI_APP`.
+- **Web**: `/tg` page (1.2 kB) reads the launch data from the URL fragment, signs in, opens `/dashboard`; tells "ready/expand" to Telegram without the 70 kB SDK. The role picker at `/login` is unchanged.
+- **Env**: new `DASHBOARD_URL` on Railway (e.g. `https://feedbackschool.vercel.app`).
+- **Verified**: backend tsc + lint, Jest 56/56 (new: signature valid/forged/other-token/expired, staff-only login, per-chat button, removal on disable); frontend tsc + lint + build; `/tg` checked in the browser against a fake API (no data / refused / success → token stored, redirect). `.claude/launch.json` now uses `pnpm exec` (global `npx` is broken on this PC). **Not verified**: opening the Panel inside real Telegram (needs deploy).
+- Phase 8 note: once staff use the Panel, the passwordless role picker at `/login` could be turned off — owner decision.
+
 ### 2026-12-10 · Phase 7: production live on the unified bot
 - Push `1366fd2` auto-deployed on Railway (service `feedbackschool`, project `exquisite-magic`); migrations `20261120000000_slim_indexes` and `20261203000000_mark_delivered_staff_replies` applied, admin provisioned.
 - Env: `BOT_TOKEN` set from the student token (copied server-side, never printed); `STAFF_BOT_TOKEN` and `STUDENT_BOT_TOKEN` deleted; redeployed (`9877df9a`), health green, webhook `…/api/telegram/bot` registered with 0 pending updates and no errors.

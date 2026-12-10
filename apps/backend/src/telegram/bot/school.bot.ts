@@ -5,6 +5,7 @@ import { MessagesService } from '../../messages/messages.service';
 import { UsersService } from '../../users/users.service';
 import { StaffReplyNotice, StaffCaseNotice } from '../../notifications/notifications.service';
 import { BotKit, escapeHtml } from './kit';
+import { PanelButton } from './panel-button';
 import { StaffContext, StaffFlow } from './staff.flow';
 import { StudentFlow } from './student.flow';
 import { BTN, COMMON, S, T, category, preview, roleLabel } from './texts';
@@ -26,10 +27,11 @@ export class SchoolBot {
     conversationsService: ConversationsService,
     messagesService: MessagesService,
     private readonly usersService: UsersService,
+    readonly panel = new PanelButton(bot.api),
   ) {
     this.kit = new BotKit(usersService);
     this.student = new StudentFlow(this.kit, conversationsService, messagesService, usersService);
-    this.staff = new StaffFlow(this.kit, conversationsService, messagesService, usersService);
+    this.staff = new StaffFlow(this.kit, conversationsService, messagesService, usersService, panel);
 
     // Group chats are ignored entirely: the bot is a private help line.
     bot.chatType('private').command('id', (ctx) => ctx.reply(COMMON.myId(ctx.from.id), { parse_mode: 'HTML' }));
@@ -45,6 +47,7 @@ export class SchoolBot {
     const user = await this.usersService.findByTelegramId(String(ctx.from.id));
     if (user && (user.role === UserRole.STAFF || user.role === UserRole.ADMIN)) {
       if (!user.isActive) {
+        void this.panel.hide(ctx.from.id);
         if (ctx.callbackQuery) this.kit.ack(ctx, COMMON.inactive, true);
         else await ctx.reply(COMMON.inactive);
         return;

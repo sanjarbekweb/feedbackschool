@@ -6,6 +6,17 @@ import { PrismaService } from '../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { UserRole } from '@psychology/types';
 import * as bcrypt from 'bcryptjs';
+import { createHmac } from 'crypto';
+import { ConfigService } from '@nestjs/config';
+
+const TG_TOKEN = '123456:test-token';
+/** initData for Telegram user 4242, signed like Telegram does it. */
+const tgInitData = () => {
+  const fields = { auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify({ id: 4242 }) };
+  const check = Object.entries(fields).map(([k, v]) => `${k}=${v}`).sort().join('\n');
+  const secret = createHmac('sha256', 'WebAppData').update(TG_TOKEN).digest();
+  return new URLSearchParams({ ...fields, hash: createHmac('sha256', secret).update(check).digest('hex') }).toString();
+};
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -40,6 +51,7 @@ describe('AuthService', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: JwtService, useValue: jwtService },
         { provide: AuditService, useValue: auditService },
+        { provide: ConfigService, useValue: { get: (key: string) => (key === 'BOT_TOKEN' ? TG_TOKEN : undefined) } },
       ],
     }).compile();
 
@@ -167,6 +179,31 @@ describe('AuthService', () => {
 
     it('rejects an invalid role string', async () => {
       await expect(service.roleLogin('invalid' as any)).rejects.toThrow(UnauthorizedException);
+    });
+  });
+
+  describe('telegramLogin (dashboard opened inside the bot)', () => {
+    const staff = { id: 'st-1', telegramId: '4242', email: null, role: UserRole.STAFF, staffRoleId: 'psychologist', displayName: 'Psixolog', isActive: true, credentialVersion: 3, studentIdentifier: null };
+
+    it('signs in the active staff account that owns the Telegram ID', async () => {
+      prisma.user.findUnique.mockResolvedValue(staff);
+      const result = await service.telegramLogin(tgInitData());
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { telegramId: '4242' } });
+      expect(result.user.staffRoleId).toBe('psychologist');
+      expect(jwtService.sign).toHaveBeenCalledWith({ sub: 'st-1', role: UserRole.STAFF, credentialVersion: 3 });
+    });
+
+    it('refuses students, disabled staff and unknown accounts', async () => {
+      for (const user of [null, { ...staff, role: UserRole.STUDENT }, { ...staff, isActive: false }]) {
+        prisma.user.findUnique.mockResolvedValue(user);
+        await expect(service.telegramLogin(tgInitData())).rejects.toThrow(UnauthorizedException);
+      }
+      expect(jwtService.sign).not.toHaveBeenCalled();
+    });
+
+    it('refuses forged launch data without touching the database', async () => {
+      await expect(service.telegramLogin(tgInitData().replace('4242', '1'))).rejects.toThrow(UnauthorizedException);
+      expect(prisma.user.findUnique).not.toHaveBeenCalled();
     });
   });
 });

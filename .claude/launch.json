@@ -4,13 +4,13 @@
     {
       "name": "frontend-mock",
       "runtimeExecutable": "cmd",
-      "runtimeArgs": ["/c", "cd apps\\frontend && set NEXT_PUBLIC_API_URL=http://localhost:3999&& set NEXT_PUBLIC_BOT_USERNAME=feedbackschool25bot&& npx next dev -p 3005"],
+      "runtimeArgs": ["/c", "cd apps\\frontend && set NEXT_PUBLIC_API_URL=http://localhost:3999&& set NEXT_PUBLIC_BOT_USERNAME=feedbackschool25bot&& pnpm exec next dev -p 3005"],
       "port": 3005
     },
     {
       "name": "frontend-mock-prod",
       "runtimeExecutable": "cmd",
-      "runtimeArgs": ["/c", "cd apps\\frontend && npx next start -p 3006"],
+      "runtimeArgs": ["/c", "cd apps\\frontend && pnpm exec next start -p 3006"],
       "port": 3006
     }
   ]

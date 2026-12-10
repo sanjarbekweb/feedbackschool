@@ -4,6 +4,7 @@ import { ConversationsService } from '../conversations/conversations.service';
 import { MessagesService } from '../messages/messages.service';
 import { UsersService } from '../users/users.service';
 import { SchoolBot } from './bot/school.bot';
+import { PanelButton } from './bot/panel-button';
 import { BotState } from './types/session';
 
 describe('Unified school bot', () => {
@@ -11,6 +12,7 @@ describe('Unified school bot', () => {
   let conversationsService: jest.Mocked<ConversationsService>;
   let messagesService: jest.Mocked<MessagesService>;
   let usersService: jest.Mocked<UsersService>;
+  let panel: jest.Mocked<PanelButton>;
 
   const fakeCtx = (id: number, extra: Record<string, unknown> = {}): any => ({
     from: { id, first_name: 'Test' },
@@ -36,7 +38,29 @@ describe('Unified school bot', () => {
       loadBotSession: jest.fn().mockResolvedValue(null),
       saveBotSession: jest.fn().mockResolvedValue(undefined),
     } as any;
-    schoolBot = new SchoolBot(new Bot<Context>('123456:dummy-token'), conversationsService, messagesService, usersService);
+    panel = { show: jest.fn().mockResolvedValue(undefined), hide: jest.fn().mockResolvedValue(undefined), isEnabled: true } as any;
+    schoolBot = new SchoolBot(new Bot<Context>('123456:dummy-token'), conversationsService, messagesService, usersService, panel);
+  });
+
+  describe('Panel button (dashboard inside Telegram)', () => {
+    it('only builds an HTTPS Mini App URL', () => {
+      const api = {} as any;
+      expect(new PanelButton(api, 'https://school.example/').url).toBe('https://school.example/tg');
+      expect(new PanelButton(api, 'http://localhost:3000').url).toBeUndefined();
+      expect(new PanelButton(api).url).toBeUndefined();
+    });
+
+    it('is set per chat, never globally', async () => {
+      const api = { setChatMenuButton: jest.fn().mockResolvedValue(true) } as any;
+      await new PanelButton(api, 'https://school.example').show(42);
+      expect(api.setChatMenuButton).toHaveBeenCalledWith(expect.objectContaining({ chat_id: 42 }));
+    });
+
+    it('is removed when a disabled staff member writes to the bot', async () => {
+      usersService.findByTelegramId.mockResolvedValue({ id: 's1', role: UserRole.STAFF, isActive: false } as any);
+      await schoolBot.identify(fakeCtx(888), jest.fn());
+      expect(panel.hide).toHaveBeenCalledWith(888);
+    });
   });
 
   describe('routing by role', () => {

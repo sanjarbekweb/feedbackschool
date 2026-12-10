@@ -90,6 +90,8 @@ export const BTN = {
   nextCase: '⏭ Keyingi murojaat',
   toList: '📋 Ro‘yxatga',
   toMyMessages: '📬 Xabarlarimga',
+  // Staff menu button (opens the web dashboard inside Telegram)
+  panel: 'Panel',
 };
 
 /** Reply-keyboard labels from earlier bot versions, still on some users' screens. */
@@ -170,9 +172,10 @@ export const S = {
 // ─── Staff screens ────────────────────────────────────────────────────────────
 
 export const T = {
-  welcome: (name: string, role: string, waiting: number) =>
+  welcome: (name: string, role: string, waiting: number, hasPanel = false) =>
     `Assalomu alaykum, <b>${name}</b>! 👋\n` +
     `Siz <b>${role}</b> sifatida kirdingiz.\n\n` +
+    (hasPanel ? `🖥 To‘liq boshqaruv paneli — xabar yozish joyi yonidagi <b>${BTN.panel}</b> tugmasida.\n\n` : '') +
     (waiting
       ? `⏳ <b>${waiting} ta</b> o‘quvchi javobingizni kutmoqda.\n\nKo‘rish uchun <b>${BTN.waiting}</b> tugmasini bosing 👇`
       : '🎉 Hozir javob kutayotgan murojaat yo‘q.\n\nYangi xabar kelsa, darhol shu yerga yuboraman.'),

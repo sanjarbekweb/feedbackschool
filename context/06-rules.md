@@ -15,6 +15,7 @@ Break one of these only with the owner's written OK, recorded in `01-plan-and-pr
 8. Never commit `.env`, tokens, or database URLs. Never paste them into chat, issues or external services.
 9. All user text is HTML-escaped before it is sent with `parse_mode: HTML`.
 10. Webhooks require `TELEGRAM_WEBHOOK_SECRET`; the endpoint ignores requests without it.
+10b. The dashboard "Panel" menu button is set per staff chat only, never as the bot's global menu button. Telegram sign-in trusts only `initData` whose HMAC checks out against the bot token.
 10a. The service worker (`apps/frontend/public/sw.js`) never intercepts or caches API requests or chat pages: student text must not be stored on a staff phone.
 
 ## Operations
