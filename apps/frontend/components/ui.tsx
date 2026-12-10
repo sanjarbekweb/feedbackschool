@@ -72,7 +72,7 @@ export function PageHeader({ title, description, actions }: { title: string; des
   return (
     <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <h1 className="text-[1.75rem] font-bold leading-tight text-fg sm:text-[2rem]">{title}</h1>
+        <h1 className="text-[1.5rem] font-bold leading-tight text-fg sm:text-[2rem]">{title}</h1>
         {description && <p className="mt-1.5 text-base text-muted">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
@@ -123,13 +123,14 @@ export function CategoryBadge({ category }: { category: string }) {
 }
 
 /** "3 soatdan beri kutmoqda" — the most human way to say how urgent a case is. */
-export function WaitTime({ since, compact }: { since: string | Date; compact?: boolean }) {
+/** `tiny`: just "3 soat", for list rows where a yellow dot already says "waiting". */
+export function WaitTime({ since, compact, tiny }: { since: string | Date; compact?: boolean; tiny?: boolean }) {
   const w = waitTime(since);
-  const text = w.label === 'hozirgina' ? 'hozirgina yozdi' : compact ? `${w.label} kutmoqda` : `${w.label}dan beri kutmoqda`;
+  const text = w.label === 'hozirgina' ? (tiny ? 'hozirgina' : 'hozirgina yozdi') : tiny ? w.label : compact ? `${w.label} kutmoqda` : `${w.label}dan beri kutmoqda`;
   return (
-    <span className={cn('inline-flex items-center gap-1.5 text-[0.9375rem] font-semibold', w.tone === 'danger' ? 'text-danger' : w.tone === 'warning' ? 'text-warning' : 'text-fg-2')}>
-      <Clock className="h-4 w-4" />
-      {text}
+    <span className={cn('inline-flex min-w-0 items-center gap-1.5 text-[0.9375rem] font-semibold', w.tone === 'danger' ? 'text-danger' : w.tone === 'warning' ? 'text-warning' : 'text-fg-2')}>
+      <Clock className="h-4 w-4 shrink-0" />
+      <span className="truncate">{text}</span>
     </span>
   );
 }

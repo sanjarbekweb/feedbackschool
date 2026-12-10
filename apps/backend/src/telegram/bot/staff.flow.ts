@@ -139,7 +139,7 @@ export class StaffFlow {
     const conv = await this.kit.orNotFound(ctx, T.notFound, () => this.conversationsService.findOne(conversationId, user));
     if (!conv) return;
     const [history, role] = await Promise.all([this.messagesService.getMessages(conv.id, page, 6), this.roleName(user)]);
-    const student = conv.student?.studentIdentifier ? `#${conv.student.studentIdentifier}` : '';
+    const student = T.studentLine(conv.student?.fullName && escapeHtml(conv.student.fullName), conv.student?.className && escapeHtml(conv.student.className));
 
     let text = T.caseHeader(conv.caseId, student, category(conv.category), staffStatus(conv.status));
     for (const msg of history.data) {

@@ -9,6 +9,7 @@ import { Briefcase, Info, Plus, UserPlus, Users } from 'lucide-react';
 import { StaffAccount, StaffRoleItem, UserRole } from '@psychology/types';
 import { apiClient, paginatedApiClient, useCurrentUser } from '@/lib/api';
 import { InstallCard } from '@/components/pwa';
+import { TextSizeControl } from '@/components/text-size-control';
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Loading, Page, PageHeader, Pagination } from '@/components/ui';
 
 const staffSchema = z
@@ -83,6 +84,11 @@ export default function SettingsPage() {
         <Info className="mt-0.5 h-6 w-6 shrink-0" />
         <p className="text-base">Har bir murojaat faqat unga biriktirilgan lavozimdagi xodimlar va administratorga ko‘rinadi.</p>
       </div>
+      <Card className="p-5 sm:p-6">
+        <h2 className="text-lg font-semibold">Matn o‘lchami</h2>
+        <p className="mt-1 text-base text-muted">Shu telefonda butun panel matnini kattalashtiradi.</p>
+        <TextSizeControl className="mt-4 max-w-sm" />
+      </Card>
       <InstallCard always />
       {notice && <Alert tone="success">{notice}</Alert>}
       {error && <Alert>{error.message}</Alert>}

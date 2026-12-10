@@ -50,6 +50,23 @@ Success means:
 
 ## Change log (newest first)
 
+### 2026-12-10 · Open bot (name + class), text size control, minimal phone panel
+- Owner: "improve the design, mobile UI/UX is not good, be minimalistic; add adjusting features on chat because my mom can't see small texts; make it not anonymous, I want the bot to be open." Chose **name + class asked by the bot** over the Telegram name. Design: `docs/superpowers/specs/2026-12-10-open-identity-text-size-minimal-mobile-design.md`, plan: `docs/superpowers/plans/2026-12-10-open-identity-text-size-minimal-mobile.md`.
+- **Rule 2 changed** (students are named to staff). Staff notifications still carry no name (rule 5, Claude's call: lock screens in the staff room).
+- **DB**: migration `20261210000000_student_name_class` (additive: `users.fullName`, `users.className`). Not applied to production yet: it runs on the next deploy.
+- **Bot**: asks "1/2 · Ismingiz", "2/2 · Sinfingiz" before the first send (new message or reply) and continues where the student was; help screen shows how staff see them + "✏️ Ism va sinfni o‘zgartirish"; welcome/help/compose texts no longer promise anonymity; staff case view shows "Aziza Karimova, 7-B".
+- **Panel**: names + class everywhere, search by name/class/#case; anonymity copy removed from landing, login, O‘quvchilar, chat side panel.
+- **Text size**: 4 steps, "Aa" in the top bar and chat header, also in Ko‘proq and Sozlamalar; saved per device, applied before paint.
+- **Minimal phone UI**: 4 tabs, edge-to-edge lists without badges, quieter top bar and home, filters behind one button, simpler chat header, phrases behind a button. Fixed in passing: the reply box showed a stray scrollbar (its auto-size effect ran before the box existed).
+- **Verified**: backend tsc + lint, Jest 80/80 (new: name/class parsing 19 cases, gate before new message and before reply, escape of the name, bad class re-asked); frontend tsc + lint + build (`/dashboard` 124 kB, chat 126 kB first load). Browser on a fake API at 375 px light/dark and every text size: no horizontal overflow at "Eng katta", size survives reload; 1280 px layout unchanged. **Not verified**: real Telegram, real phones, the migration on the production DB.
+- **Still promises anonymity**: `docs/poster/` ("Ismingiz ko‘rinmaydi", "maxfiy"), made in another session; needs a new version before printing.
+
+### 2026-12-10 · A4 school poster for the bot
+- `docs/poster/poster.html` (source), `poster-A4.pdf` (print), `poster-preview.png`. Daftar look: exercise-book grid with red margin line, highlighter on "yozing.", landing-page copy, QR + `@feedbackschool25bot` / `t.me/feedbackschool25bot`, roles, privacy promises, 112 line, 8 tear-off tabs with the bot handle.
+- QR made with the repo's own encoder (`.agents/skills/telegram-bot/src/qr/qr.ts`). Rendered with headless Edge; one A4 page. Pinterest showed only a login wall, so references are well-known noticeboard patterns (oversized type, QR card, tear-off tabs), not specific pins.
+- **Not verified**: scanning the printed QR with a phone.
+- Owner found "Aytish qiyin bo‘lsa, yozing." weird → poster headline is now "Savolingiz bormi? Yozing." (landing page headline unchanged).
+
 ### 2026-12-10 · Dashboard inside the bot (staff "Panel" button + Telegram sign-in)
 - Owner asked how to add the dashboard to the bot; chose the staff-only Mini App with automatic sign-in.
 - **Bot**: per-chat menu button "Panel" for active staff only (set on startup for all staff chats, on staff `/start`; reset when a disabled staff member writes). Staff welcome mentions it. Global BotFather menu button deliberately not used: students would see it.

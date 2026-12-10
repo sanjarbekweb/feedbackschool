@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
-import { BarChart3, CheckCircle2, ChevronRight, Clock, Inbox, LayoutDashboard, LogOut, Menu, Moon, RefreshCw, Settings, Users } from 'lucide-react';
+import { BarChart3, CheckCircle2, ChevronRight, Clock, Inbox, LogOut, Menu, Moon, RefreshCw, Settings, Type, Users } from 'lucide-react';
 import { CurrentUser } from '@psychology/types';
 import { useLogout } from '@/lib/api';
 import { haptic } from '@/lib/pwa';
@@ -12,11 +12,12 @@ import { ConnectionStatus } from '@/lib/sse';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/components/theme-provider';
 import { InstallCard } from '@/components/pwa';
+import { TextSizeControl } from '@/components/text-size-control';
 import { CONNECTION, isActive, roleOf } from '@/components/sidebar';
 
+/** Home is the waiting queue, so "Kutmoqda" and "Asosiy" are one tab. */
 const TABS = [
-  { label: 'Asosiy', href: '/dashboard', icon: LayoutDashboard, exact: true },
-  { label: 'Kutmoqda', href: '/dashboard/unanswered', icon: Clock, badge: true },
+  { label: 'Kutmoqda', href: '/dashboard', icon: Clock, exact: true, badge: true, also: '/dashboard/unanswered' },
   { label: 'Murojaatlar', href: '/dashboard/inbox', icon: Inbox },
   { label: 'O‘quvchilar', href: '/dashboard/students', icon: Users },
 ];
@@ -29,7 +30,8 @@ const MORE = [
 
 const tabClass = (active: boolean) =>
   cn(
-    'relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[0.8125rem] font-semibold transition-colors',
+    // Labels stop growing past ~15 px so four tabs still fit at the largest text size; icons keep scaling.
+    'relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[min(0.8125rem,15px)] font-semibold transition-colors',
     active ? 'text-accent-fg' : 'text-muted',
   );
 
@@ -46,7 +48,7 @@ function TabIcon({ icon: Icon, active, count }: { icon: React.ComponentType<{ cl
   );
 }
 
-/** Bottom tab bar for phones and tablets: the four places staff go most, plus "Ko‘proq" for the rest. */
+/** Bottom tab bar for phones and tablets: the three places staff go most, plus "Ko‘proq" for the rest. */
 export function MobileNav({ unanswered = 0, user, connection }: { unanswered?: number; user: CurrentUser; connection: ConnectionStatus }) {
   const pathname = usePathname() ?? '';
   const [open, setOpen] = useState(false);
@@ -64,9 +66,9 @@ export function MobileNav({ unanswered = 0, user, connection }: { unanswered?: n
         className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 backdrop-blur-xl lg:hidden"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}
       >
-        <div className="mx-auto flex h-[4.25rem] max-w-xl items-stretch justify-around">
-          {TABS.map(({ label, href, icon, exact, badge }) => {
-            const active = isActive(pathname, href, exact);
+        <div className="mx-auto flex min-h-[4.25rem] max-w-xl items-stretch justify-around">
+          {TABS.map(({ label, href, icon, exact, badge, also }) => {
+            const active = isActive(pathname, href, exact) || Boolean(also && isActive(pathname, also));
             return (
               <Link key={href} href={href} onClick={haptic} aria-current={active ? 'page' : undefined} className={tabClass(active)}>
                 <TabIcon icon={icon} active={active} count={badge ? unanswered : 0} />
@@ -176,6 +178,13 @@ function MoreSheet({ open, onClose, user, connection }: { open: boolean; onClose
                 </button>
               </li>
             </ul>
+
+            <div className="border-b border-line px-5 py-4">
+              <p className="mb-3 flex items-center gap-4 text-base font-medium">
+                <Type className="h-6 w-6 shrink-0 text-fg-2" /> Matn o‘lchami
+              </p>
+              <TextSizeControl />
+            </div>
 
             <InstallCard className="mx-4 mt-4" />
 

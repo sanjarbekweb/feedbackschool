@@ -9,7 +9,7 @@ import { useTheme } from '@/components/theme-provider';
 import { Alert } from '@/components/ui';
 
 const POINTS = [
-  { icon: ShieldCheck, title: 'Maxfiy', text: 'O‘quvchi ismi ko‘rinmaydi — faqat anonim raqam.' },
+  { icon: ShieldCheck, title: 'Ochiq', text: 'Har bir murojaatda o‘quvchining ismi va sinfi ko‘rinadi.' },
   { icon: Lock, title: 'Alohida', text: 'Har bir lavozim faqat o‘ziga yozilgan murojaatlarni ko‘radi.' },
   { icon: Zap, title: 'Tezkor', text: 'Yangi xabarlar Telegramdagi o‘sha botda va shu panelda darhol paydo bo‘ladi.' },
 ];

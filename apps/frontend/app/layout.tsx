@@ -4,13 +4,14 @@ import './globals.css';
 import { QueryProvider } from '@/lib/query-provider';
 import { ThemeProvider } from '@/components/theme-provider';
 import { PwaInit } from '@/components/pwa';
+import { textSizeScript } from '@/lib/text-size-script';
 
 // Self-hosted at build time: no request to Google from the user's browser.
 const onest = Onest({ subsets: ['latin', 'latin-ext', 'cyrillic'], display: 'swap', variable: '--font-sans' });
 
 export const metadata: Metadata = {
   title: { default: 'Maktab yordam xizmati', template: '%s · Maktab yordam xizmati' },
-  description: 'O‘quvchilar direktor, psixolog va maktab xodimlariga maxfiy yozadigan Telegram bot va xodimlar paneli.',
+  description: 'O‘quvchilar direktor, psixolog va maktab xodimlariga yozadigan Telegram bot va xodimlar paneli.',
   applicationName: 'Yordam xizmati',
   // Installed on iPhone: opens full-screen, with this name under the icon.
   appleWebApp: { capable: true, title: 'Yordam xizmati', statusBarStyle: 'default' },
@@ -48,7 +49,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="uz" className={onest.variable} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: themeScript + textSizeScript }} />
       </head>
       <body className="min-h-screen">
         <ThemeProvider>

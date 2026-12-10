@@ -7,6 +7,7 @@ import { UsersService } from '../../users/users.service';
 import { BotSession, BotState } from '../types/session';
 import { BotKit, escapeHtml } from './kit';
 import { BTN, CATEGORY, COMMON, LEGACY_BTN, ROLE_ORDER, S, category, roleLabel, studentStatus, when } from './texts';
+import { parseClassName, parseFullName } from './student-profile';
 
 const mainMenu = () =>
   new Keyboard().text(BTN.write).row().text(BTN.myMessages).text(BTN.help).resized().persistent();
@@ -40,6 +41,7 @@ export class StudentFlow {
 
     const button = (t: string | RegExp, h: Parameters<BotKit['button']>[2]) => kit.button(c, t, h);
     button('student:noop', async () => {});
+    button('student:profile', (ctx) => this.editProfile(ctx));
     c.callbackQuery(['student:home', 'student:cancel'], home);
     button('student:action:compose', (ctx) => this.sendRecipients(ctx));
     button('student:list', (ctx) => this.sendList(ctx, 1));
@@ -56,6 +58,11 @@ export class StudentFlow {
 
     c.on('message', async (ctx) => {
       const session = kit.session(ctx.from.id);
+      if (session.state === BotState.AWAITING_NAME || session.state === BotState.AWAITING_CLASS) {
+        const answer = await BotKit.readText(ctx, COMMON);
+        if (answer) await this.saveProfileAnswer(ctx, session, answer);
+        return;
+      }
       const composing =
         session.state === BotState.AWAITING_INITIAL_MESSAGE || session.state === BotState.AWAITING_FOLLOWUP_MESSAGE;
       if (!composing) {
@@ -99,11 +106,65 @@ export class StudentFlow {
   // ─── Screens ────────────────────────────────────────────────────────────────
 
   private async help(ctx: Context) {
-    await this.kit.render(ctx, S.help, mainMenu(), { forceNew: true });
+    const user = await this.student(ctx);
+    const kb = new InlineKeyboard().text(BTN.editProfile, 'student:profile');
+    await this.kit.render(ctx, S.help(this.me(user)), kb, { forceNew: true });
+  }
+
+  // ─── Name and class (staff see who wrote; owner decision 2026-12-10) ────────
+
+  /** "Aziza Karimova, 7-B", escaped for HTML. */
+  private me(user: { fullName?: string | null; className?: string | null }) {
+    if (!user.fullName) return S.noProfile;
+    return escapeHtml(user.className ? `${user.fullName}, ${user.className}` : user.fullName);
+  }
+
+  /** True when name and class are known; otherwise asks for what is missing and remembers what to do next. */
+  private async requireProfile(ctx: Context, after: NonNullable<BotSession['afterProfile']>) {
+    const user = await this.student(ctx);
+    if (user.fullName && user.className) return true;
+    const state = user.fullName ? BotState.AWAITING_CLASS : BotState.AWAITING_NAME;
+    this.kit.patch(ctx.from!.id, { state, afterProfile: after });
+    await this.kit.render(ctx, user.fullName ? S.askClass(escapeHtml(user.fullName)) : S.askName, cancelOnly());
+    return false;
+  }
+
+  private async editProfile(ctx: Context) {
+    this.kit.reset(ctx.from!.id);
+    this.kit.patch(ctx.from!.id, { state: BotState.AWAITING_NAME });
+    await this.kit.render(ctx, S.askName, cancelOnly());
+  }
+
+  private async saveProfileAnswer(ctx: Context, session: BotSession, answer: string) {
+    const telegramId = String(ctx.from!.id);
+    if (session.state === BotState.AWAITING_NAME) {
+      const fullName = parseFullName(answer);
+      if (!fullName) {
+        await this.kit.render(ctx, S.badName, cancelOnly());
+        return;
+      }
+      await this.usersService.updateStudentProfile(telegramId, { fullName });
+      this.kit.patch(ctx.from!.id, { state: BotState.AWAITING_CLASS });
+      await this.kit.render(ctx, S.askClass(escapeHtml(fullName)), cancelOnly());
+      return;
+    }
+
+    const className = parseClassName(answer);
+    if (!className) {
+      await this.kit.render(ctx, S.badClass, cancelOnly());
+      return;
+    }
+    const user = await this.usersService.updateStudentProfile(telegramId, { className });
+    const after = session.afterProfile;
+    this.kit.reset(ctx.from!.id);
+    if (after === 'compose') return this.sendRecipients(ctx);
+    if (after?.startsWith('reply:')) return this.startFollowup(ctx, after.slice('reply:'.length));
+    await this.kit.render(ctx, S.profileSaved(this.me(user)), mainMenu(), { forceNew: true });
   }
 
   private async sendRecipients(ctx: Context) {
     if (!ctx.from) return;
+    if (!(await this.requireProfile(ctx, 'compose'))) return;
     this.kit.reset(ctx.from.id);
     const roles = await this.usersService.listRoles(true);
     if (!roles.length) {
@@ -193,6 +254,7 @@ export class StudentFlow {
       await this.kit.render(ctx, S.closed, mainMenu(), { forceNew: true });
       return;
     }
+    if (!(await this.requireProfile(ctx, `reply:${conv.id}`))) return;
     const to = await this.recipient(conv.recipientRoleId);
     this.kit.patch(ctx.from.id, {
       state: BotState.AWAITING_FOLLOWUP_MESSAGE,

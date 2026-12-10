@@ -4,10 +4,10 @@ Break one of these only with the owner's written OK, recorded in `01-plan-and-pr
 
 ## Product
 1. **One bot.** Never re-introduce a separate staff bot. New staff features go into `StaffFlow`.
-2. **Students stay anonymous to staff.** Staff see `studentIdentifier` (e.g. `S-1a2b3c4d`), never Telegram name, username or phone.
+2. **Students are named to staff** (owner decision 2026-12-10: "make it not anonymous, I want the bot to be open"). Before a student's first message the bot asks their name and class; staff see "Aziza Karimova · 7-B". Telegram name, username and phone are still never shown or stored. No text (bot, website, poster) may promise anonymity.
 3. **A student only ever sees their own conversations.** Any other ID gets the same "not found" reply as a missing one (no enumeration).
 4. **A staff member only sees conversations sent to their role.** Admins see all.
-5. Staff notifications contain the case number and topic only, never the student's message text (lock screens are visible to others in a staff room).
+5. Staff notifications contain the case number and topic only, never the student's message text or name (lock screens are visible to others in a staff room).
 6. Student notifications may contain the staff reply text (owner decision, 2026-12-03). It goes only to that student's private chat.
 
 ## Security and privacy

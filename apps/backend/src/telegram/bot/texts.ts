@@ -92,6 +92,7 @@ export const BTN = {
   toMyMessages: '📬 Xabarlarimga',
   // Staff menu button (opens the web dashboard inside Telegram)
   panel: 'Panel',
+  editProfile: '✏️ Ism va sinfni o‘zgartirish',
 };
 
 /** Reply-keyboard labels from earlier bot versions, still on some users' screens. */
@@ -109,17 +110,18 @@ export const LEGACY_BTN = {
 export const S = {
   welcome:
     'Assalomu alaykum! 👋\n\n' +
-    'Bu — maktabimizning <b>maxfiy yordam boti</b>.\n' +
+    'Bu — maktabimizning <b>yordam boti</b>.\n' +
     'Bu yerda direktor, psixolog va boshqa mas’ul xodimlarga yozishingiz mumkin.\n\n' +
-    '🔒 Ismingiz va profilingiz hech kimga ko‘rsatilmaydi.\n\n' +
+    '👤 Xodim ismingiz va sinfingizni ko‘radi, shunda sizga aniq yordam bera oladi.\n\n' +
     'Yozish uchun <b>✍️ Yangi xabar</b> tugmasini bosing 👇',
 
-  help:
+  help: (me: string) =>
     'ℹ️ <b>Bot qanday ishlaydi</b>\n\n' +
     '1. <b>✍️ Yangi xabar</b> — kimga yozishni va mavzuni tanlaysiz, keyin xabaringizni yozasiz.\n' +
     '2. Javob kelganda bot sizga darhol yuboradi. Javob matni shu yerda ko‘rinadi.\n' +
     '3. <b>📬 Xabarlarim</b> — barcha yozishmalaringiz va javoblar.\n\n' +
-    '🔒 Xodimlar ismingizni ko‘rmaydi. Ular faqat murojaat raqamini ko‘radi.\n' +
+    `👤 Xodim sizni shunday ko‘radi: <b>${me}</b>\n` +
+    '🔒 Xabaringizni faqat siz tanlagan xodim o‘qiydi.\n' +
     '🚨 Hayotingiz xavf ostida bo‘lsa, darhol <b>112</b> ga qo‘ng‘iroq qiling yoki yaqin kattalarga ayting.',
 
   idleHint: 'Xabar yozish uchun <b>✍️ Yangi xabar</b> tugmasini bosing 👇',
@@ -134,7 +136,18 @@ export const S = {
   writeMessage: (to: string, topic: string) =>
     `<b>3/3 · Xabaringizni yozing</b> ✍️\n\n` +
     `Kimga: <b>${to}</b>\nMavzu: <b>${topic}</b>\n\n` +
-    'Bemalol yozing — hammasi maxfiy. Fikringizni bitta xabarda yozib yuboring.',
+    'Bemalol yozing: xabaringizni faqat shu xodim o‘qiydi. Fikringizni bitta xabarda yozib yuboring.',
+
+  askName:
+    '<b>1/2 · Ismingiz</b>\n\n' +
+    'Xodim kim yozganini bilishi kerak. Bu faqat bir marta so‘raladi.\n\n' +
+    'Ism va familiyangizni yozing, masalan: <i>Aziza Karimova</i>',
+  askClass: (name: string) =>
+    `<b>2/2 · Sinfingiz</b>\n\nRahmat, ${name}!\n\nSinfingizni yozing, masalan: <i>7-B</i>`,
+  badName: 'Ism va familiyani to‘liq yozing, masalan: <i>Aziza Karimova</i>',
+  badClass: 'Sinfni raqam va harf bilan yozing, masalan: <i>7-B</i> yoki <i>11-A</i>',
+  profileSaved: (me: string) => `✅ <b>Saqlandi.</b> Xodimlar sizni shunday ko‘radi: <b>${me}</b>`,
+  noProfile: 'hali kiritilmagan',
 
   sent: (to: string) =>
     `✅ <b>Xabaringiz yuborildi!</b>\n\n` +
@@ -196,10 +209,13 @@ export const T = {
 
   caseHeader: (caseId: string, student: string, topic: string, status: { icon: string; text: string }) =>
     `📌 <b>Murojaat ${caseId}</b>\n` +
-    `🧑‍🎓 O‘quvchi ${student}\n` +
+    `🧑‍🎓 ${student}\n` +
     `${topic}\n` +
     `${status.icon} ${status.text}\n`,
   student: '🧑‍🎓 <b>O‘quvchi</b>',
+  /** "Aziza Karimova, 7-B" (already escaped), or a fallback for students who wrote before names were asked. */
+  studentLine: (name?: string | null, cls?: string | null) =>
+    name ? `<b>${name}</b>${cls ? `, ${cls}` : ''}` : 'O‘quvchi (ismi hali kiritilmagan)',
   noMessages: '<i>Xabarlar yo‘q</i>',
 
   writeReply: (caseId: string, last?: string) =>

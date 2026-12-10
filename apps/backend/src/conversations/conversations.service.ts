@@ -188,10 +188,12 @@ export class ConversationsService {
     }
 
     if (filter.search) {
-      where.caseId = {
-        contains: filter.search.toUpperCase(),
-        mode: 'insensitive',
-      };
+      // Case number, student name or class. Few hundred students: a scan of users is fine.
+      where.OR = [
+        { caseId: { contains: filter.search, mode: 'insensitive' } },
+        { student: { fullName: { contains: filter.search, mode: 'insensitive' } } },
+        { student: { className: { contains: filter.search, mode: 'insensitive' } } },
+      ];
     }
 
     let orderBy: Prisma.ConversationOrderByWithRelationInput = {
@@ -217,6 +219,8 @@ export class ConversationsService {
           student: {
             select: {
               studentIdentifier: true,
+              fullName: true,
+              className: true,
             },
           },
           _count: {
@@ -317,6 +321,8 @@ export class ConversationsService {
         student: {
           select: {
             studentIdentifier: true,
+            fullName: true,
+            className: true,
           },
         },
         _count: {

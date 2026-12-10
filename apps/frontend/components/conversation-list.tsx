@@ -3,50 +3,50 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ChevronRight, MessageSquare, Search } from 'lucide-react';
+import { ChevronRight, Search, SlidersHorizontal } from 'lucide-react';
 import { ConversationListItem, ConversationStatus, UserRole } from '@psychology/types';
 import { paginatedApiClient, useCurrentUser } from '@/lib/api';
-import { CATEGORY, STATUS, fmt, roleName, studentName } from '@/lib/labels';
+import { CATEGORY, STATUS, fmt, roleName, studentClass, studentName } from '@/lib/labels';
 import { cn } from '@/lib/utils';
-import { Card, CaseId, CategoryBadge, EmptyState, Loading, Page, PageHeader, Pagination, StatusBadge, WaitTime } from '@/components/ui';
+import { Card, EmptyState, Loading, Page, PageHeader, Pagination, WaitTime } from '@/components/ui';
 
 /**
- * One case row, two lines at every width: who + when, then topic + how long they have waited.
- * Waiting rows carry a highlighter stripe instead of a status badge, so phones stay uncluttered.
+ * One case row, two lines at every width: who (name, class) + when, then topic + how long they have waited.
+ * No badges on phones: a yellow dot marks a student who is still waiting.
  */
 export function CaseRow({ c, showRole }: { c: ConversationListItem; showRole?: boolean }) {
   const waiting = c.status === ConversationStatus.UNANSWERED;
   const last = c.lastMessageAt || c.createdAt;
+  const cls = studentClass(c);
+  const named = Boolean(c.student?.fullName);
   return (
     <Link
       href={`/dashboard/conversations/${c.id}`}
-      className="group relative flex items-center gap-3 px-4 py-3.5 transition hover:bg-surface-2 active:bg-surface-2 sm:gap-4 sm:px-6 sm:py-4"
+      className="group flex items-center gap-3 px-4 py-3.5 transition hover:bg-surface-2 active:bg-surface-2 sm:gap-4 sm:px-6 sm:py-4"
     >
-      {waiting && <span className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-highlight" aria-hidden />}
-      <div className="min-w-0 flex-1 space-y-2">
-        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-          <CaseId>{c.caseId}</CaseId>
-          <span className="min-w-0 truncate text-base font-semibold text-fg">
+      <span
+        aria-hidden
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-accent-soft text-sm font-bold text-accent-fg"
+      >
+        {cls ?? (named ? studentName(c).charAt(0).toUpperCase() : '—')}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <span className={cn('min-w-0 truncate text-base font-semibold', named ? 'text-fg' : 'text-muted')}>
             {studentName(c)}
             {showRole && c.recipientRoleId && <span className="font-normal text-muted"> → {roleName(c.recipientRoleId)}</span>}
           </span>
-          <time dateTime={String(last)} className="ml-auto shrink-0 text-sm text-muted sm:hidden">{fmt.short(last)}</time>
-          <span className="ml-auto hidden shrink-0 sm:block"><StatusBadge status={c.status} /></span>
+          <time dateTime={String(last)} className="ml-auto shrink-0 text-sm text-muted">{fmt.short(last)}</time>
+          {waiting && <span className="h-2.5 w-2.5 shrink-0 self-center rounded-full bg-highlight" aria-label="Javob kutmoqda" />}
         </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[0.9375rem] text-muted sm:gap-x-4">
-          <CategoryBadge category={c.category} />
-          {waiting ? (
-            <WaitTime since={last} compact />
-          ) : (
-            <>
-              <span className="sm:hidden"><StatusBadge status={c.status} /></span>
-              <span className="hidden sm:inline">{fmt.dateTime(last)}</span>
-            </>
-          )}
-          <span className="hidden items-center gap-1.5 sm:inline-flex" title="Xabarlar soni"><MessageSquare className="h-4 w-4" />{c._count?.messages ?? 1}</span>
+        <div className="mt-0.5 flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[0.9375rem] text-muted">
+          <span className={cn('shrink-0', c.category === 'URGENT' && 'font-semibold text-danger')}>{CATEGORY[c.category]?.label ?? c.category}</span>
+          <span aria-hidden>·</span>
+          {waiting ? <WaitTime since={last} tiny /> : <span className="truncate">{STATUS[c.status]?.label}</span>}
+          <span className="ml-auto hidden shrink-0 tabular-nums sm:inline">{c.caseId}</span>
         </div>
       </div>
-      <ChevronRight className="h-5 w-5 shrink-0 text-muted transition group-hover:translate-x-0.5" />
+      <ChevronRight className="hidden h-5 w-5 shrink-0 text-muted transition group-hover:translate-x-0.5 sm:block" />
     </Link>
   );
 }
@@ -66,6 +66,7 @@ export function ConversationList({ initialStatus, title, description }: Conversa
   const [status, setStatus] = useState<string>(initialStatus ?? 'ALL');
   const [category, setCategory] = useState('ALL');
   const [sortBy, setSortBy] = useState<keyof typeof SORTS>(initialStatus === ConversationStatus.UNANSWERED ? 'oldest' : 'activity');
+  const [showSort, setShowSort] = useState(false);
   const { data: user } = useCurrentUser();
 
   useEffect(() => {
@@ -95,14 +96,26 @@ export function ConversationList({ initialStatus, title, description }: Conversa
     <Page>
       <PageHeader title={title} description={description} />
 
-      <Card className="space-y-3 p-3 sm:p-5">
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
-          <label className="relative">
-            <span className="sr-only">Murojaat raqamini qidirish</span>
+      <div className="space-y-3 lg:card lg:p-5">
+        <div className="flex gap-2 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] lg:gap-3">
+          <label className="relative min-w-0 flex-1">
+            <span className="sr-only">Ism, sinf yoki murojaat raqami bo‘yicha qidirish</span>
             <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted" />
-            <input type="search" inputMode="search" enterKeyHint="search" className="field pl-12" placeholder="Qidirish, masalan #A81F42" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <input type="search" inputMode="search" enterKeyHint="search" className="field rounded-full pl-12 lg:rounded-xl" placeholder="Ism, sinf yoki #raqam" value={search} onChange={(e) => setSearch(e.target.value)} />
           </label>
-          <div className="grid grid-cols-2 gap-3 lg:contents">
+          <button
+            type="button"
+            onClick={() => setShowSort((v) => !v)}
+            aria-expanded={showSort}
+            aria-label="Saralash"
+            className={cn(
+              'grid h-12 w-12 shrink-0 place-items-center rounded-full border transition lg:hidden',
+              showSort || category !== 'ALL' ? 'border-accent bg-accent-soft text-accent-fg' : 'border-line-strong bg-surface text-fg-2',
+            )}
+          >
+            <SlidersHorizontal className="h-5 w-5" />
+          </button>
+          <div className="hidden lg:contents">
             <select className="field min-w-0 pl-3 pr-8 sm:pl-4" aria-label="Mavzu" value={category} onChange={(e) => setCategory(e.target.value)}>
               <option value="ALL">Mavzular</option>
               {Object.entries(CATEGORY).map(([key, c]) => <option key={key} value={key}>{c.label}</option>)}
@@ -112,6 +125,17 @@ export function ConversationList({ initialStatus, title, description }: Conversa
             </select>
           </div>
         </div>
+        {showSort && (
+          <div className="grid grid-cols-2 gap-3 lg:hidden">
+            <select className="field min-w-0 pl-3 pr-8" aria-label="Mavzu" value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="ALL">Mavzular</option>
+              {Object.entries(CATEGORY).map(([key, c]) => <option key={key} value={key}>{c.label}</option>)}
+            </select>
+            <select className="field min-w-0 pl-3 pr-8" aria-label="Tartiblash" value={sortBy} onChange={(e) => setSortBy(e.target.value as keyof typeof SORTS)}>
+              {Object.entries(SORTS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+          </div>
+        )}
         {!initialStatus && (
           <div className="-mx-3 flex gap-2 overflow-x-auto px-3 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0" role="radiogroup" aria-label="Holat">
             {[['ALL', 'Hammasi'] as const, ...Object.entries(STATUS).filter(([k]) => k !== 'IN_PROGRESS').map(([k, v]) => [k, v.label] as const)].map(([key, label]) => (
@@ -131,9 +155,9 @@ export function ConversationList({ initialStatus, title, description }: Conversa
             ))}
           </div>
         )}
-      </Card>
+      </div>
 
-      <Card className="overflow-hidden">
+      <Card className="flat-list overflow-hidden">
         {isLoading ? (
           <Loading label="Murojaatlar yuklanmoqda…" />
         ) : isError ? (

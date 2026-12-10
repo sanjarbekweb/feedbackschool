@@ -34,8 +34,11 @@
 
 ## Key flows
 
+**Student name and class (asked once)**
+Before a new message or a reply, `StudentFlow.requireProfile` checks `users.fullName` / `users.className`. If either is missing the bot asks "1/2 · Ismingiz" and "2/2 · Sinfingiz" (states `AWAITING_NAME`, `AWAITING_CLASS`; `session.afterProfile` remembers whether to continue to the recipients or to the reply). Input is cleaned by `telegram/bot/student-profile.ts` (class normalised to `7-B`, grades 1–11). `UsersService.updateStudentProfile` saves it, refreshes the identity cache and invalidates the `conversations` cache tag. Help screen: "✏️ Ism va sinfni o‘zgartirish". Panel search matches case number, name and class.
+
 **Student writes (new conversation)**
-`Yangi xabar` → choose role (1/3) → choose topic (2/3) → type message (3/3) → bot confirms instantly while the DB write runs in parallel → `createConversation` inserts conversation + message + one STAFF notification job per member of that role (admins if the role has nobody) in one transaction → outbox sends "🔔 Yangi murojaat" to each staff member's private chat.
+`Yangi xabar` → (name/class if missing) → choose role (1/3) → choose topic (2/3) → type message (3/3) → bot confirms instantly while the DB write runs in parallel → `createConversation` inserts conversation + message + one STAFF notification job per member of that role (admins if the role has nobody) in one transaction → outbox sends "🔔 Yangi murojaat" to each staff member's private chat.
 
 **Staff replies (bot or dashboard)**
 `addMessage` → status `ANSWERED` + message + STUDENT job, one transaction → outbox loads every unread staff message of that conversation, sends **one** notification containing the text(s), signed with the role name, then sets `readAt` on them.

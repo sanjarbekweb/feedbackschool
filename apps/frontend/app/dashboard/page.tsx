@@ -9,7 +9,6 @@ import { apiClient, paginatedApiClient, useCurrentUser, useStatistics } from '@/
 import { CATEGORY, fmt } from '@/lib/labels';
 import { cn } from '@/lib/utils';
 import { CaseRow } from '@/components/conversation-list';
-import { InstallCard } from '@/components/pwa';
 import { buttonClass, Card, CardHeader, EmptyState, Loading, Page } from '@/components/ui';
 
 const MONTHS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentyabr', 'Oktabr', 'Noyabr', 'Dekabr'];
@@ -74,31 +73,29 @@ export default function DashboardPage() {
     <Page>
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-base font-medium text-muted">{stats?.dutyRole ? `Bugungi navbatchi: ${stats.dutyRole}` : 'Bosh sahifa'}</p>
-          <h1 className="mt-1 text-[1.75rem] font-bold leading-tight text-fg sm:text-[2.25rem]">
+          <p className="hidden text-base font-medium text-muted sm:block">{stats?.dutyRole ? `Bugungi navbatchi: ${stats.dutyRole}` : 'Bosh sahifa'}</p>
+          <h1 className="text-[1.5rem] font-bold leading-tight text-fg sm:mt-1 sm:text-[2.25rem]">
             {waiting ? (
               <><span className="marker">{waiting} nafar o‘quvchi</span> javobingizni kutmoqda</>
             ) : (
               'Barcha o‘quvchilarga javob berilgan'
             )}
           </h1>
-          <p className="mt-2 text-lg text-muted">{waiting ? 'Eng uzoq kutayotganidan boshlang.' : 'Yangi xabar kelsa, shu yerda va Telegramda darhol ko‘rasiz.'}</p>
+          <p className="mt-2 hidden text-lg text-muted sm:block">{waiting ? 'Eng uzoq kutayotganidan boshlang.' : 'Yangi xabar kelsa, shu yerda va Telegramda darhol ko‘rasiz.'}</p>
         </div>
         {waiting > 0 && queue?.data[0] && (
-          <Link href={`/dashboard/conversations/${queue.data[0].id}`} className={cn(buttonClass('primary', 'lg'), 'w-full sm:w-auto')}>
+          <Link href={`/dashboard/conversations/${queue.data[0].id}`} className={cn(buttonClass('primary', 'lg'), 'hidden sm:inline-flex')}>
             <PenLine className="h-5 w-5" />Javob yozishni boshlash
           </Link>
         )}
       </header>
 
-      <InstallCard />
-
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
-          <Card className="overflow-hidden">
+          <Card className="flat-list overflow-hidden">
             <CardHeader
               icon={Clock}
-              title="Javob kutayotganlar"
+              title="Kutayotganlar"
               description="Eng uzoq kutayotgan yuqorida"
               action={
                 <Link href="/dashboard/unanswered" className={buttonClass('ghost')}>
@@ -115,7 +112,7 @@ export default function DashboardPage() {
             )}
           </Card>
 
-          <Card className="overflow-hidden">
+          <Card className="flat-list overflow-hidden">
             <CardHeader
               icon={Inbox}
               title={selected ? `${fmt.date(selected)} kungi murojaatlar` : 'So‘nggi murojaatlar'}
@@ -142,7 +139,8 @@ export default function DashboardPage() {
           </Card>
         </div>
 
-        <div className="grid content-start gap-6 sm:grid-cols-2 xl:grid-cols-1">
+        {/* Numbers, calendar and topics: for tablets and computers. On phones they live in Statistika. */}
+        <div className="hidden content-start gap-6 sm:grid sm:grid-cols-2 xl:grid-cols-1">
           <Card className="p-5 sm:p-6 sm:col-span-2 xl:col-span-1">
             <h2 className="text-lg font-semibold">Umumiy holat</h2>
             <dl className="mt-4 space-y-4">

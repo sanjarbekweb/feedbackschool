@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Lock, LogIn, MessageCircleHeart, Send, ShieldCheck, UserRoundX } from 'lucide-react';
+import { Lock, LogIn, MessageCircleHeart, Send, ShieldCheck, UserRound } from 'lucide-react';
 import { ROLES } from '@/lib/labels';
 import { buttonClass } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -16,7 +16,7 @@ const STEPS = [
 ];
 
 const PROMISES = [
-  { icon: UserRoundX, title: 'Ismingiz ko‘rinmaydi', text: 'Xodimlar sizni faqat raqam bilan ko‘radi, masalan #A81F42. Telegram ismingiz va profilingiz ularga yetib bormaydi.' },
+  { icon: UserRound, title: 'Xodim kim yozganini biladi', text: 'Bot birinchi marta ismingiz va sinfingizni so‘raydi. Shunda xodim sizni taniydi va aniq yordam bera oladi.' },
   { icon: Lock, title: 'Faqat siz tanlagan odam o‘qiydi', text: 'Psixologga yozganingizni direktor ko‘rmaydi. Har bir xodim faqat o‘ziga yozilgan xabarlarni ko‘radi.' },
   { icon: ShieldCheck, title: 'Hech qayerda e’lon qilinmaydi', text: 'Xabarlar guruhlarga yuborilmaydi va tizim jurnallariga yozilmaydi.' },
 ];
@@ -46,7 +46,7 @@ export default function HomePage() {
               Aytish qiyin bo‘lsa, yozing.
             </h1>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-fg-2 sm:text-xl">
-              Direktor, psixolog va maktab xodimlariga Telegram orqali maxfiy xabar yozing. Javob o‘sha chatning o‘ziga keladi.
+              Direktor, psixolog va maktab xodimlariga Telegram orqali xabar yozing. Javob o‘sha chatning o‘ziga keladi.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               {BOT_URL ? (
@@ -61,7 +61,7 @@ export default function HomePage() {
             </div>
             <p className="mt-6 flex items-center gap-2 text-base text-muted">
               <Lock className="h-4 w-4 shrink-0" />
-              Ismingiz xodimlarga ko‘rsatilmaydi.
+              Xabaringizni faqat siz tanlagan xodim o‘qiydi.
             </p>
           </div>
 
@@ -102,7 +102,7 @@ export default function HomePage() {
       </section>
 
       <section className="mx-auto max-w-6xl px-5 py-16 sm:px-8 lg:py-24">
-        <h2 className="text-[2rem] font-bold leading-tight sm:text-[2.5rem]">Sizning sirlaringiz — sizniki</h2>
+        <h2 className="text-[2rem] font-bold leading-tight sm:text-[2.5rem]">Ochiq, lekin ehtiyotkor</h2>
         <div className="mt-10 grid gap-8 md:grid-cols-3">
           {PROMISES.map(({ icon: Icon, title, text }) => (
             <div key={title}>

@@ -58,11 +58,14 @@
   color-scheme: dark;
 }
 
-/* Fluid root size: everything is rem-based, so big monitors get proportionally bigger UI. */
-html { font-size: 16px; }
-@media (min-width: 1536px) { html { font-size: 17px; } }
-@media (min-width: 1920px) { html { font-size: 18px; } }
-@media (min-width: 2400px) { html { font-size: 20px; } }
+/*
+ * Fluid root size: everything is rem-based, so big monitors get proportionally bigger UI.
+ * --text-scale is the person's own text size (lib/text-size.ts), 1 to 1.375.
+ */
+html { font-size: calc(16px * var(--text-scale, 1)); }
+@media (min-width: 1536px) { html { font-size: calc(17px * var(--text-scale, 1)); } }
+@media (min-width: 1920px) { html { font-size: calc(18px * var(--text-scale, 1)); } }
+@media (min-width: 2400px) { html { font-size: calc(20px * var(--text-scale, 1)); } }
 
 body {
   @apply bg-bg text-fg antialiased;
@@ -86,6 +89,10 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
       transition focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/15;
   }
   .label { @apply mb-2 block text-[0.9375rem] font-semibold text-fg-2; }
+  /* Phones: lists run edge to edge like a native app, without a card frame. */
+  @media (max-width: 639px) {
+    .flat-list { margin-inline: -1rem; border-radius: 0; border-inline-width: 0; box-shadow: none; }
+  }
 }
 
 @layer utilities {

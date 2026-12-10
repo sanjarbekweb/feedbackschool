@@ -51,6 +51,8 @@ export interface User {
   displayName?: string | null;
   isActive: boolean;
   studentIdentifier?: string | null;
+  fullName?: string | null;
+  className?: string | null;
   createdAt: Date | string;
   updatedAt: Date | string;
 }
@@ -170,6 +172,8 @@ export interface UpdateConversationDto {
 
 export interface StudentReference {
   studentIdentifier: string | null;
+  fullName: string | null;
+  className: string | null;
 }
 
 export interface ConversationListItem {
@@ -228,6 +232,8 @@ export interface ConversationMessage {
 export interface StudentDirectoryItem {
   id: string;
   studentIdentifier: string | null;
+  fullName: string | null;
+  className: string | null;
   createdAt: Date | string;
   _count: {
     conversations: number;

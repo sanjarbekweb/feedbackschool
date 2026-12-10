@@ -3,13 +3,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, CheckCircle2, Loader2, Lock, MoreVertical, RotateCcw, Send, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Loader2, Lock, MessageSquareQuote, MoreVertical, RotateCcw, Send, ShieldAlert } from 'lucide-react';
 import { ConversationDetail, ConversationMessage, ConversationStatus, SenderType } from '@psychology/types';
 import { ApiError, apiClient, paginatedApiClient } from '@/lib/api';
-import { dayLabel, fmt, roleName, sameDay, studentName } from '@/lib/labels';
+import { CATEGORY, STATUS, dayLabel, fmt, roleName, sameDay, studentClass, studentName } from '@/lib/labels';
 import { cn } from '@/lib/utils';
 import { haptic } from '@/lib/pwa';
 import { Alert, Button, Card, CaseId, CategoryBadge, EmptyState, Loading, StatusBadge } from '@/components/ui';
+import { TextSizeButton } from '@/components/text-size-control';
 
 const MAX = 4000;
 /** The counter appears only when it matters. */
@@ -30,6 +31,7 @@ export default function ConversationPage() {
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [showStarters, setShowStarters] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
 
@@ -102,6 +104,7 @@ export default function ConversationPage() {
 
   const closed = conv.status === ConversationStatus.CLOSED;
   const name = studentName(conv);
+  const cls = studentClass(conv);
   const role = roleName(conv.recipientRoleId);
   const text = draft.trim();
   const submit = () => text && text.length <= MAX && !send.isPending && send.mutate(text);
@@ -142,16 +145,15 @@ export default function ConversationPage() {
           <button type="button" onClick={back} aria-label="Orqaga" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-fg-2 hover:bg-surface-2 active:bg-surface-2">
             <ArrowLeft className="h-6 w-6" />
           </button>
-          <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 items-center gap-2">
-              <CaseId>{conv.caseId}</CaseId>
-              <span className="truncate text-base font-semibold sm:text-lg">{name}</span>
-            </div>
-            <div className="mt-1 flex flex-wrap items-center gap-1.5 2xl:hidden">
-              <StatusBadge status={conv.status} />
-              <span className="hidden sm:inline-flex"><CategoryBadge category={conv.category} /></span>
-            </div>
+          <div className="min-w-0 flex-1 leading-tight">
+            <p className="line-clamp-2 break-words text-base font-semibold sm:text-lg">{name}</p>
+            <p className="mt-0.5 truncate text-sm text-muted">
+              {cls && <span className="font-semibold text-fg-2">{cls} · </span>}
+              <span className="2xl:hidden">{STATUS[conv.status]?.label} · {CATEGORY[conv.category]?.label ?? conv.category} · </span>
+              {conv.caseId}
+            </p>
           </div>
+          <TextSizeButton />
           <div className="hidden gap-2 sm:flex 2xl:hidden">{actions}</div>
           <button
             type="button"
@@ -228,7 +230,7 @@ export default function ConversationPage() {
             </p>
           ) : (
             <>
-              {!draft && (
+              {!draft && showStarters && (
                 <div className="-mx-3 mb-3 flex gap-2 overflow-x-auto px-3 [scrollbar-width:none] sm:mx-0 sm:px-0" aria-label="Tayyor iboralar">
                   {STARTERS.map((t) => (
                     <button
@@ -236,6 +238,7 @@ export default function ConversationPage() {
                       type="button"
                       onClick={() => {
                         setDraft(t);
+                        setShowStarters(false);
                         boxRef.current?.focus();
                       }}
                       className="h-10 shrink-0 rounded-full border border-line bg-surface px-4 text-sm font-medium text-fg-2 transition hover:border-accent hover:text-accent-fg active:bg-surface-2"
@@ -252,6 +255,20 @@ export default function ConversationPage() {
                   submit();
                 }}
               >
+                {!draft && (
+                  <button
+                    type="button"
+                    onClick={() => setShowStarters((v) => !v)}
+                    aria-expanded={showStarters}
+                    aria-label="Tayyor iboralar"
+                    className={cn(
+                      'grid size-[min(3rem,52px)] shrink-0 place-items-center rounded-full text-fg-2 transition hover:bg-surface-2 active:bg-surface-2',
+                      showStarters && 'bg-accent-soft text-accent-fg',
+                    )}
+                  >
+                    <MessageSquareQuote className="h-6 w-6" />
+                  </button>
+                )}
                 <label className="min-w-0 flex-1">
                   <span className="sr-only">Javobingiz</span>
                   <textarea
@@ -262,18 +279,18 @@ export default function ConversationPage() {
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit();
                     }}
-                    placeholder="Javobingizni yozing…"
+                    placeholder="Javob yozing…"
                     enterKeyHint="enter"
                     autoCapitalize="sentences"
                     disabled={send.isPending}
-                    className="field block h-12 min-h-12 resize-none rounded-3xl px-5 py-3 leading-normal"
+                    className="field block h-12 min-h-12 resize-none overflow-y-hidden rounded-3xl px-4 py-3 leading-normal"
                   />
                 </label>
                 <button
                   type="submit"
                   aria-label="Yuborish"
                   disabled={!text || draft.length > MAX || send.isPending}
-                  className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-accent text-on-accent transition hover:bg-accent-hover active:scale-95 disabled:opacity-40"
+                  className="grid size-[min(3rem,52px)] shrink-0 place-items-center rounded-full bg-accent text-on-accent transition hover:bg-accent-hover active:scale-95 disabled:opacity-40"
                 >
                   {send.isPending ? <Loader2 className="h-5 w-5 animate-spin" /> : <Send className="h-5 w-5" />}
                 </button>
@@ -314,7 +331,7 @@ export default function ConversationPage() {
         </Card>
         <Card className="p-6 text-[0.9375rem] text-muted">
           <ShieldAlert className="mb-2 h-6 w-6 text-accent" />
-          O‘quvchining shaxsi maxfiy. Javobingiz unga Telegram botda darhol, to‘liq matni bilan yetkaziladi. U sizni ismingiz bilan emas, «{role}» deb ko‘radi.
+          Javobingiz o‘quvchiga Telegram botda darhol, to‘liq matni bilan yetkaziladi. U sizni ismingiz bilan emas, «{role}» deb ko‘radi.
         </Card>
       </aside>
     </div>

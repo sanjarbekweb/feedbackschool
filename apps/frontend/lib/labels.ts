@@ -54,8 +54,17 @@ export const fmt = {
   date: (v: string | Date) => { const p = parts(v); return `${p.d}-${p.m}, ${p.y}`; },
 };
 
-export const studentName = (c: Pick<ConversationListItem, 'student'>) =>
-  c.student?.studentIdentifier ? `O‘quvchi ${c.student.studentIdentifier}` : 'O‘quvchi';
+type StudentLike = { fullName?: string | null; className?: string | null; studentIdentifier?: string | null } | null | undefined;
+
+/** The student's own name, asked by the bot. Older students who have not written since show a plain fallback. */
+export const studentName = (c: { student?: StudentLike }) => c.student?.fullName || 'Ismi kiritilmagan';
+/** "7-B", or null when not known yet. */
+export const studentClass = (c: { student?: StudentLike }) => c.student?.className || null;
+/** "Aziza Karimova · 7-B" for one-line places (headers, sheets). */
+export const studentLine = (c: { student?: StudentLike }) => {
+  const cls = studentClass(c);
+  return cls ? `${studentName(c)} · ${cls}` : studentName(c);
+};
 
 const dayKey = (v: string | Date) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(v));
 
