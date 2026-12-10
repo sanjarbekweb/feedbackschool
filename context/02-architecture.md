@@ -1,0 +1,66 @@
+# 02 · Architecture
+
+## System at a glance
+
+```
+ Student ─┐                                        ┌─► Dashboard (Next.js, Vercel)
+ Teacher ─┼─► ONE Telegram bot ─► NestJS API ◄─────┤      TanStack Query + SSE
+ Director ┘   (grammY, SchoolBot)   │   ▲          └── staff log in by role
+                                    ▼   │
+                       PostgreSQL (Prisma) ── in-memory tag cache (30–60 s)
+        users · conversations · messages · notification_jobs (outbox) · bot_sessions · audit_logs
+```
+
+- **One backend process** hosts the REST API, the SSE stream, the notification outbox worker and the bot.
+- **One bot.** Who you are decides what you see:
+  - `users.role = STAFF | ADMIN` and `isActive` → **StaffFlow** (cases for your role, reply, mark answered, close).
+  - anyone else → **StudentFlow** (write to a role, see my conversations, reply).
+- The bot and the dashboard never talk to each other; both call the same services.
+
+## Backend layout (`apps/backend/src`)
+
+| Folder | Responsibility |
+|---|---|
+| `telegram/bot/school.bot.ts` | Builds the bot: session middleware → identity middleware → `bot.filter(isStaff)` → StaffFlow, else StudentFlow. |
+| `telegram/bot/student.flow.ts` | Student screens and state machine. |
+| `telegram/bot/staff.flow.ts` | Staff screens and state machine. |
+| `telegram/bot/texts.ts` | **Every** user-facing bot string and label. No literal Uzbek text elsewhere in the bot. |
+| `telegram/bot/kit.ts` | Shared plumbing: session map, `render` (single active message, edit in place), `button` routing, pagers, HTML escaping. |
+| `telegram/utils/session-middleware.ts` | Per-user serialised session, persisted to `bot_sessions` only when it changed. |
+| `telegram/telegram.service.ts` | Starts the bot (polling or webhook), registers the notifiers, error handling. |
+| `notifications/` | Transactional outbox: jobs are written in the same DB transaction as the message, then drained and sent. |
+| `conversations/`, `messages/` | Domain services shared by bot and dashboard. Access checks live here (`common/conversation-access.ts`). |
+| `users/` | Identity lookup by Telegram ID (cached), staff management, bot session storage. |
+
+## Key flows
+
+**Student writes (new conversation)**
+`Yangi xabar` → choose role (1/3) → choose topic (2/3) → type message (3/3) → bot confirms instantly while the DB write runs in parallel → `createConversation` inserts conversation + message + one STAFF notification job per member of that role (admins if the role has nobody) in one transaction → outbox sends "🔔 Yangi murojaat" to each staff member's private chat.
+
+**Staff replies (bot or dashboard)**
+`addMessage` → status `ANSWERED` + message + STUDENT job, one transaction → outbox loads every unread staff message of that conversation, sends **one** notification containing the text(s), signed with the role name, then sets `readAt` on them.
+
+**Identity**
+`findByTelegramId` is cached 60 s (also caches "not found" for 30 s). Cache entries are cleared when a student account is created, a staff member is added/enabled/disabled, or an admin is synced.
+
+## Telegram transport
+- `TELEGRAM_MODE=polling` for local development (default). `webhook` for production: `POST /api/telegram/bot` with secret header.
+- `allowed_updates: message, callback_query`. `@grammyjs/auto-retry` handles 429/5xx.
+- Errors: 403 (user blocked bot) is dropped, harmless 400s ("message is not modified", "query is too old") ignored.
+
+## Environment
+| Variable | Use |
+|---|---|
+| `BOT_TOKEN` | The single bot. Falls back to `STUDENT_BOT_TOKEN`. |
+| `ADMIN_TELEGRAM_IDS` | Comma-separated IDs synced as ADMIN on start. |
+| `TELEGRAM_MODE`, `TELEGRAM_WEBHOOK_URL`, `TELEGRAM_WEBHOOK_SECRET` | Transport. |
+| `DATABASE_URL`, `DIRECT_URL` | Postgres (pooler / direct for migrations). |
+| `JWT_SECRET`, `CORS_ORIGIN` | Dashboard auth. |
+| `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_BOT_USERNAME` | Frontend. |
+
+## Hosting
+- Backend: Railway (Docker, `railway.json`). Plan active since 2026-12-10; deploy steps in Phase 7 of `01-plan-and-progress.md`.
+- Frontend: Vercel, root `apps/frontend`.
+
+## Scaling assumptions
+Single replica, one school (hundreds of students, < 20 staff). The cache, the per-user session lock and SSE fan-out are process-local. When a second replica is needed: Redis for cache/session/SSE, outbox drain as a separate worker.

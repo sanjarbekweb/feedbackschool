@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, StaffRole, User } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import * as bcrypt from 'bcryptjs';
 import { CurrentUser } from '@psychology/types';
@@ -13,9 +13,10 @@ import { PrismaService } from '../database/prisma.service';
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private readonly telegramUserCache = new Map<string, { user: any; expiresAt: number }>();
-  private readonly studentCache = new Map<string, { user: any; expiresAt: number }>();
-  private readonly rolesCache = new Map<boolean, { data: any[]; expiresAt: number }>();
+  /** Identity cache used to route every bot update. `null` = "not registered" (shorter TTL). */
+  private readonly telegramUserCache = new Map<string, { user: User | null; expiresAt: number }>();
+  private readonly studentCache = new Map<string, { user: User; expiresAt: number }>();
+  private readonly rolesCache = new Map<boolean, { data: StaffRole[]; expiresAt: number }>();
 
   async findById(id: string) {
     return this.prisma.user.findUnique({
@@ -26,22 +27,18 @@ export class UsersService {
   async findByTelegramId(telegramId: string) {
     const now = Date.now();
     const cached = this.telegramUserCache.get(telegramId);
-    if (cached && cached.expiresAt > now) {
-      return cached.user;
-    }
+    if (cached && cached.expiresAt > now) return cached.user;
 
-    const user = await this.prisma.user.findUnique({
-      where: { telegramId },
-    });
-
-    if (user) {
-      this.telegramUserCache.set(telegramId, {
-        user,
-        expiresAt: now + 60_000, // 60s TTL
-      });
-    }
-
+    const user = await this.prisma.user.findUnique({ where: { telegramId } });
+    this.telegramUserCache.set(telegramId, { user, expiresAt: now + (user ? 60_000 : 30_000) });
     return user;
+  }
+
+  /** Call after any change to who a Telegram account is (role, active flag, creation). */
+  private forgetTelegramUser(telegramId?: string | null) {
+    if (!telegramId) return;
+    this.telegramUserCache.delete(telegramId);
+    this.studentCache.delete(telegramId);
   }
 
   async getOrCreateStudent(telegramId: string, studentIdentifier?: string) {
@@ -70,12 +67,13 @@ export class UsersService {
       user,
       expiresAt: now + 300_000, // 5 min TTL
     });
+    this.telegramUserCache.set(telegramId, { user, expiresAt: now + 60_000 });
 
     return user;
   }
 
   async ensureStaffUser(telegramId: string, role: typeof UserRole.STAFF | typeof UserRole.ADMIN = UserRole.STAFF) {
-    this.telegramUserCache.delete(telegramId);
+    this.forgetTelegramUser(telegramId);
     const user = await this.prisma.user.upsert({
       where: { telegramId },
       update: { role },
@@ -184,22 +182,31 @@ export class UsersService {
     const role = await this.prisma.staffRole.findFirst({ where: { id: dto.staffRoleId, isActive: true } });
     if (!role) throw new BadRequestException('Lavozim topilmadi.');
     const passwordHash = dto.password ? await bcrypt.hash(dto.password, 12) : null;
+    const data = {
+      displayName: dto.displayName.trim(), staffRoleId: role.id, role: UserRole.STAFF,
+      email: dto.email?.trim().toLowerCase(), passwordHash, isActive: true,
+    };
     try {
       const user = await this.prisma.$transaction(
         async (tx) => {
-          const created = await tx.user.create({ data: {
-            displayName: dto.displayName.trim(), staffRoleId: role.id,
-            telegramId: dto.telegramId, role: UserRole.STAFF,
-            email: dto.email?.trim().toLowerCase(), passwordHash,
-          }, select: this.staffSelect });
+          // Someone who already pressed /start as a student becomes staff (same bot, same account).
+          const existing = dto.telegramId
+            ? await tx.user.findUnique({ where: { telegramId: dto.telegramId }, select: { id: true, role: true } })
+            : null;
+          if (existing && existing.role !== UserRole.STUDENT) throw new ConflictException('Bu Telegram hisobi allaqachon xodim sifatida qo‘shilgan.');
+          const created = existing
+            ? await tx.user.update({ where: { id: existing.id }, data: { ...data, credentialVersion: { increment: 1 } }, select: this.staffSelect })
+            : await tx.user.create({ data: { ...data, telegramId: dto.telegramId }, select: this.staffSelect });
           await tx.auditLog.create({ data: { actorId: actor.id, action: 'STAFF_CREATED', targetType: 'USER', targetId: created.id } });
           return created;
         },
         { maxWait: 10000, timeout: 20000 },
       );
       this.rolesCache.clear();
+      this.forgetTelegramUser(dto.telegramId);
       return user;
     } catch (error) {
+      if (error instanceof ConflictException) throw error;
       if ((error as { code?: string }).code === 'P2002') throw new ConflictException('Bu Telegram yoki pochta hisobi mavjud.');
       throw error;
     }
@@ -230,6 +237,7 @@ export class UsersService {
     );
     this.rolesCache.clear();
     this.telegramUserCache.clear();
+    this.studentCache.clear();
     return result;
   }
 

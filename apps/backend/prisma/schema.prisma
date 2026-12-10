@@ -76,12 +76,10 @@ model Conversation {
   messages      Message[]
 
   @@index([recipientRoleId, status, lastMessageAt(sort: Desc)])
+  @@index([recipientRoleId, createdAt])
   @@index([studentId, lastMessageAt(sort: Desc)])
-  @@index([status])
-  @@index([studentId])
-  @@index([lastMessageAt])
-  @@index([category])
   @@index([status, lastMessageAt(sort: Desc)])
+  @@index([createdAt])
   @@map("conversations")
 }
 
@@ -99,10 +97,8 @@ model Message {
   sender         User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
 
   @@index([conversationId, createdAt, id])
-  @@index([conversationId])
-  @@index([senderId])
-  @@index([createdAt])
   @@index([conversationId, senderType, createdAt])
+  @@index([senderId])
   @@map("messages")
 }
 
@@ -141,6 +137,7 @@ model NotificationJob {
   availableAt DateTime @default(now())
   createdAt DateTime @default(now())
   @@index([availableAt, createdAt])
+  @@index([attempts])
   @@map("notification_jobs")
 }
 

@@ -1,532 +1,262 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { motion } from 'motion/react';
-import {
-  Clock,
-  CheckCircle2,
-  TrendingUp,
-  Activity,
-  Users,
-  ChevronLeft,
-  ChevronRight,
-  Calendar as CalendarIcon,
-  X,
-} from 'lucide-react';
-import { apiClient, paginatedApiClient } from '@/lib/api';
-import { ConversationListItem, DashboardStatistics } from '@psychology/types';
-import { StatusBadge, CategoryBadge } from '@/components/badges';
+import { CalendarDays, ChevronLeft, ChevronRight, Clock, Inbox, PartyPopper, PenLine, PieChart, X } from 'lucide-react';
+import { ConversationListItem, UserRole } from '@psychology/types';
+import { apiClient, paginatedApiClient, useCurrentUser, useStatistics } from '@/lib/api';
+import { CATEGORY, fmt } from '@/lib/labels';
+import { cn } from '@/lib/utils';
+import { CaseRow } from '@/components/conversation-list';
+import { InstallCard } from '@/components/pwa';
+import { buttonClass, Card, CardHeader, EmptyState, Loading, Page } from '@/components/ui';
 
-const UZ_MONTHS = [
-  'Yanvar',
-  'Fevral',
-  'Mart',
-  'Aprel',
-  'May',
-  'Iyun',
-  'Iyul',
-  'Avgust',
-  'Sentyabr',
-  'Oktabr',
-  'Noyabr',
-  'Dekabr',
-];
+const MONTHS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentyabr', 'Oktabr', 'Noyabr', 'Dekabr'];
+const WEEKDAYS = ['Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'];
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-const WEEK_DAY_LABELS = ['Dush', 'Sesh', 'Chor', 'Pay', 'Jum', 'Shan', 'Yak'];
-
-function formatIsoDate(d: Date): string {
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-export default function DashboardOverviewPage() {
-  const [weekOffset, setWeekOffset] = useState(0);
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
-
-  // 1. Statistics query (with caching)
-  const { data: stats } = useQuery({
-    queryKey: ['statistics'],
-    queryFn: () => apiClient<DashboardStatistics>('/api/statistics'),
-  });
-
-  const totalCount = stats?.totalConversations ?? 0;
-  const answeredCount = stats?.answeredCount ?? 0;
-  const unansweredCount = stats?.unansweredCount ?? 0;
-  const studentCount = stats?.totalStudents ?? 0;
-  const recentActivity = stats?.recentActivityCount ?? 0;
-  const dutyRole = stats?.dutyRole || 'Psixolog';
-
-  const answeredPct =
-    totalCount > 0 ? Math.round((answeredCount / totalCount) * 100) : 0;
-
-  // 2. Dynamic Week Calculation
-  const { weekDays, monthHeader, currentMonthIso } = useMemo(() => {
+function useWeek(offset: number) {
+  return useMemo(() => {
     const today = new Date();
-    // Shift by weekOffset weeks
-    const baseDate = new Date(today);
-    baseDate.setDate(today.getDate() + weekOffset * 7);
-
-    // Find Monday of the current week (Uzbek week starts Monday = 1)
-    const dayOfWeek = baseDate.getDay(); // 0 is Sunday, 1 is Monday
-    const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-    const monday = new Date(baseDate);
-    monday.setDate(baseDate.getDate() + diffToMonday);
-
-    const days = [];
-    const todayIso = formatIsoDate(today);
-
-    for (let i = 0; i < 7; i++) {
+    const monday = new Date(today);
+    monday.setDate(today.getDate() + offset * 7 - ((today.getDay() + 6) % 7));
+    const days = Array.from({ length: 7 }, (_, i) => {
       const d = new Date(monday);
       d.setDate(monday.getDate() + i);
-      const iso = formatIsoDate(d);
-      days.push({
-        label: WEEK_DAY_LABELS[i],
-        dateNumber: d.getDate(),
-        isoDate: iso,
-        isToday: iso === todayIso,
-      });
-    }
+      return { iso: iso(d), day: d.getDate(), label: WEEKDAYS[i]!, today: iso(d) === iso(today) };
+    });
+    const mid = new Date(monday);
+    mid.setDate(monday.getDate() + 3);
+    return { days, title: `${MONTHS[mid.getMonth()]} ${mid.getFullYear()}`, month: iso(mid).slice(0, 7) };
+  }, [offset]);
+}
 
-    // Mid-week date determines month header
-    const midWeekDate = new Date(monday);
-    midWeekDate.setDate(monday.getDate() + 3);
-    const monthName = UZ_MONTHS[midWeekDate.getMonth()];
-    const year = midWeekDate.getFullYear();
-    const currentMonthIso = `${year}-${String(midWeekDate.getMonth() + 1).padStart(2, '0')}`;
+const avgLabel = (minutes: number | null | undefined) => {
+  if (minutes == null) return '—';
+  if (minutes < 60) return `${Math.round(minutes)} daqiqa`;
+  if (minutes < 1440) return `${Math.round(minutes / 60)} soat`;
+  return `${Math.round(minutes / 1440)} kun`;
+};
 
-    return {
-      weekDays: days,
-      monthHeader: `${monthName} ${year}`,
-      currentMonthIso,
-    };
-  }, [weekOffset]);
+export default function DashboardPage() {
+  const [weekOffset, setWeekOffset] = useState(0);
+  const [selected, setSelected] = useState<string | null>(null);
+  const week = useWeek(weekOffset);
+  const { data: stats } = useStatistics();
+  const { data: user } = useCurrentUser();
+  const showRole = user?.role === UserRole.ADMIN;
 
-  // 3. Calendar active dates query for indicator dots
-  const { data: activeDatesMap } = useQuery({
-    queryKey: ['calendar-dates', currentMonthIso],
-    queryFn: () =>
-      apiClient<Record<string, number>>(
-        `/api/conversations/calendar-dates?month=${currentMonthIso}`,
-      ),
+  const { data: activity } = useQuery({
+    queryKey: ['calendar-dates', week.month],
+    queryFn: () => apiClient<Record<string, number>>(`/api/conversations/calendar-dates?month=${week.month}`),
   });
 
-  // 4. Filtered or recent conversations query
-  const conversationQueryParams = useMemo(() => {
-    const p = new URLSearchParams({
-      limit: '5',
-      sortBy: 'newest',
-    });
-    if (selectedDate) {
-      p.set('date', selectedDate);
-    }
-    return p.toString();
-  }, [selectedDate]);
-
-  const { data: recentCases, isLoading: casesLoading } = useQuery({
-    queryKey: ['conversations', { limit: 5, sortBy: 'newest', date: selectedDate }],
-    queryFn: () =>
-      paginatedApiClient<ConversationListItem>(
-        `/api/conversations?${conversationQueryParams}`,
-      ),
+  // The queue: everyone still waiting, longest wait first.
+  const queueQs = new URLSearchParams({ limit: '8', status: 'UNANSWERED', sortBy: 'oldest' }).toString();
+  const { data: queue, isLoading: queueLoading } = useQuery({
+    queryKey: ['conversations', queueQs],
+    queryFn: () => paginatedApiClient<ConversationListItem>(`/api/conversations?${queueQs}`),
   });
 
-  // 5. Category breakdown for dynamic Donut Chart
-  const categoryBreakdown = stats?.categoryBreakdown || {};
-  const urgentCount = categoryBreakdown['URGENT'] || 0;
-  const academicCount = categoryBreakdown['ACADEMIC'] || 0;
-  const socialCount = categoryBreakdown['SOCIAL'] || 0;
-  const personalCount = categoryBreakdown['PERSONAL'] || 0;
-  const generalCount = categoryBreakdown['GENERAL'] || 0;
+  const qs = new URLSearchParams({ limit: '6', sortBy: 'newest', ...(selected ? { date: selected } : {}) }).toString();
+  const { data: recent, isLoading } = useQuery({
+    queryKey: ['conversations', qs],
+    queryFn: () => paginatedApiClient<ConversationListItem>(`/api/conversations?${qs}`),
+  });
 
-  // Circumference of r=38 circle: 2 * PI * 38 ~= 238.76
-  const CIRCUMFERENCE = 238.76;
-  const donutSlices = useMemo(() => {
-    if (totalCount === 0) return [];
-    let currentOffset = 0;
-    const slices = [
-      { key: 'URGENT', label: 'Shoshilinch', count: urgentCount, color: '#DC2626' },
-      { key: 'ACADEMIC', label: 'O‘qish', count: academicCount, color: '#1D4ED8' },
-      { key: 'SOCIAL', label: 'Munosabatlar', count: socialCount, color: '#10B981' },
-      { key: 'PERSONAL', label: 'Shaxsiy', count: personalCount, color: '#F59E0B' },
-      { key: 'GENERAL', label: 'Umumiy', count: generalCount, color: '#64748B' },
-    ];
-
-    return slices.map((s) => {
-      const fraction = s.count / totalCount;
-      const strokeLength = fraction * CIRCUMFERENCE;
-      const strokeDashoffset = -currentOffset;
-      currentOffset += strokeLength;
-      return {
-        ...s,
-        strokeDasharray: `${strokeLength} ${CIRCUMFERENCE}`,
-        strokeDashoffset,
-        pct: Math.round(fraction * 100),
-      };
-    });
-  }, [totalCount, urgentCount, academicCount, socialCount, personalCount, generalCount]);
+  const waiting = stats?.unansweredCount ?? queue?.meta.total ?? 0;
+  const total = stats?.totalConversations ?? 0;
+  const answered = (stats?.answeredCount ?? 0) + (stats?.closedCount ?? 0);
+  const pct = total ? Math.round((answered / total) * 100) : 0;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-      className="space-y-6 max-w-7xl mx-auto pb-10"
-    >
-      {/* ROW 1: 3 KPI Cards on the left + Donut Chart Card on the right */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 sm:gap-6 items-stretch">
-        {/* Left: 3 KPI Cards */}
-        <div className="lg:col-span-2 grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-4">
-          {/* Card 1: Total Students (Real DB Data) */}
-          <Link
-            href="/dashboard/students"
-            className="bg-white dark:bg-[#111420] rounded-xl sm:rounded-2xl p-3.5 sm:p-5 border border-slate-200/70 dark:border-slate-800 shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
-          >
-            <div className="flex items-center gap-2.5 sm:gap-3">
-              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-slate-300 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 shrink-0">
-                <Users className="w-4 h-4 sm:w-5 sm:h-5 text-slate-700 dark:text-slate-300" />
-              </div>
-              <div>
-                <span className="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 block leading-tight">
-                  O‘quvchilar
-                </span>
-                <span className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                  {studentCount}
-                </span>
-              </div>
-            </div>
-            <div className="mt-2.5 sm:mt-4 pt-2 sm:pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center gap-1 text-[10px] sm:text-[11px] text-slate-600 dark:text-slate-400 font-medium">
-              <Activity className="w-3 h-3 text-[#1D4ED8] shrink-0" />
-              <span className="truncate">{totalCount} ta murojaat</span>
-            </div>
-          </Link>
-
-          {/* Card 2: Answered / Orders (Real DB Data) */}
-          <Link
-            href="/dashboard/answered"
-            className="bg-white dark:bg-[#111420] rounded-xl sm:rounded-2xl p-3.5 sm:p-5 border border-slate-200/70 dark:border-slate-800 shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
-          >
-            <div className="flex items-center gap-2.5 sm:gap-3">
-              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-slate-300 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 shrink-0">
-                <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5 text-slate-700 dark:text-slate-300" />
-              </div>
-              <div>
-                <span className="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 block leading-tight">
-                  Javob berilgan
-                </span>
-                <span className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                  {answeredCount}
-                </span>
-              </div>
-            </div>
-            <div className="mt-2.5 sm:mt-4 pt-2 sm:pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center gap-1 text-[10px] sm:text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
-              <TrendingUp className="w-3 h-3 shrink-0" />
-              <span>{answeredPct}% natija</span>
-            </div>
-          </Link>
-
-          {/* Card 3: Hero Electric Blue Card - Unanswered (Real DB Data) */}
-          <Link
-            href="/dashboard/unanswered"
-            className="col-span-2 sm:col-span-1 bg-[#1D4ED8] text-white rounded-xl sm:rounded-2xl p-3.5 sm:p-5 shadow-md shadow-blue-600/30 hover:bg-[#1E40AF] transition-all flex flex-col justify-between"
-          >
-            <div className="flex items-center justify-between sm:justify-start gap-2.5 sm:gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-white/40 flex items-center justify-center text-white bg-white/10 shrink-0">
-                  <Clock className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
-                </div>
-                <div>
-                  <span className="text-[11px] sm:text-xs font-semibold text-blue-100 block leading-tight">
-                    Kutilayotganlar
-                  </span>
-                  <span className="text-lg sm:text-2xl font-black text-white tracking-tight">
-                    {unansweredCount}
-                  </span>
-                </div>
-              </div>
-            </div>
-            <div className="mt-2.5 sm:mt-4 pt-2 sm:pt-3 border-t border-white/15 flex items-center gap-1 text-[10px] sm:text-[11px] text-blue-200 font-medium">
-              <span>{recentActivity} ta so‘nggi 24 soatda</span>
-            </div>
-          </Link>
+    <Page>
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-base font-medium text-muted">{stats?.dutyRole ? `Bugungi navbatchi: ${stats.dutyRole}` : 'Bosh sahifa'}</p>
+          <h1 className="mt-1 text-[1.75rem] font-bold leading-tight text-fg sm:text-[2.25rem]">
+            {waiting ? (
+              <><span className="marker">{waiting} nafar o‘quvchi</span> javobingizni kutmoqda</>
+            ) : (
+              'Barcha o‘quvchilarga javob berilgan'
+            )}
+          </h1>
+          <p className="mt-2 text-lg text-muted">{waiting ? 'Eng uzoq kutayotganidan boshlang.' : 'Yangi xabar kelsa, shu yerda va Telegramda darhol ko‘rasiz.'}</p>
         </div>
+        {waiting > 0 && queue?.data[0] && (
+          <Link href={`/dashboard/conversations/${queue.data[0].id}`} className={cn(buttonClass('primary', 'lg'), 'w-full sm:w-auto')}>
+            <PenLine className="h-5 w-5" />Javob yozishni boshlash
+          </Link>
+        )}
+      </header>
 
-        {/* Right: Real Category Donut Chart from DB */}
-        <div className="bg-white dark:bg-[#111420] rounded-2xl p-5 border border-slate-200/70 dark:border-slate-800 shadow-xs flex flex-col justify-between">
-          <h2 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
-            Murojaat toifalari
-          </h2>
+      <InstallCard />
 
-          <div className="flex items-center justify-around gap-4 py-2">
-            {/* SVG Donut Chart with center label */}
-            <div className="relative w-28 h-28 flex items-center justify-center shrink-0">
-              <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-                {/* Background circle */}
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="38"
-                  className="stroke-slate-100 dark:stroke-slate-800"
-                  strokeWidth="14"
-                  fill="transparent"
-                />
-                {/* Dynamic SVG slices */}
-                {donutSlices.map((slice) => (
-                  <circle
-                    key={slice.key}
-                    cx="50"
-                    cy="50"
-                    r="38"
-                    stroke={slice.color}
-                    strokeWidth="14"
-                    strokeDasharray={slice.strokeDasharray}
-                    strokeDashoffset={slice.strokeDashoffset}
-                    fill="transparent"
-                  />
-                ))}
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="text-[10px] text-slate-400 font-bold uppercase leading-none">
-                  Jami
-                </span>
-                <span className="text-base font-black text-slate-900 dark:text-white mt-0.5">
-                  {totalCount}
-                </span>
-              </div>
-            </div>
-
-            {/* Donut Legend with real counts */}
-            <div className="space-y-1 text-xs">
-              {donutSlices.slice(0, 4).map((item) => (
-                <div key={item.key} className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      className="w-2.5 h-2.5 rounded-xs shrink-0"
-                      style={{ backgroundColor: item.color }}
-                    />
-                    <span className="text-slate-700 dark:text-slate-300 font-medium">
-                      {item.label}
-                    </span>
-                  </div>
-                  <span className="font-bold text-slate-900 dark:text-white">
-                    {item.count}
-                  </span>
-                </div>
-              ))}
-              {donutSlices.length === 0 && (
-                <div className="text-xs text-slate-400">Murojaat yo‘q</div>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ROW 2: Calendar Week Strip (Left) + Recent Cases Table (Right) */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 items-start">
-        {/* Left: Week Calendar Selector */}
-        <div className="bg-white dark:bg-[#111420] rounded-2xl p-3.5 sm:p-6 border border-slate-200/70 dark:border-slate-800 shadow-xs space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
-              {monthHeader}
-            </h2>
-            <div className="flex items-center gap-1 text-slate-400">
-              <button
-                onClick={() => setWeekOffset((prev) => prev - 1)}
-                className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-white transition-colors"
-                aria-label="Oldingi hafta"
-                title="Oldingi hafta"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              {weekOffset !== 0 && (
-                <button
-                  onClick={() => {
-                    setWeekOffset(0);
-                    setSelectedDate(null);
-                  }}
-                  className="px-2 py-0.5 text-[10px] font-bold text-[#1D4ED8] dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/60 rounded-full transition-colors"
-                  title="Joriy haftaga qaytish"
-                >
-                  Bugun
-                </button>
-              )}
-              <button
-                onClick={() => setWeekOffset((prev) => prev + 1)}
-                className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-white transition-colors"
-                aria-label="Keyingi hafta"
-                title="Keyingi hafta"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          {/* Week Days Horizontal Strip */}
-          <div className="grid grid-cols-7 gap-1 text-center pt-2">
-            {weekDays.map((item) => {
-              const isSelected = selectedDate === item.isoDate;
-              const hasCases = Boolean(
-                activeDatesMap && (activeDatesMap[item.isoDate] || 0) > 0,
-              );
-              const count = activeDatesMap?.[item.isoDate] || 0;
-
-              return (
-                <button
-                  key={item.isoDate}
-                  onClick={() => {
-                    setSelectedDate((current) =>
-                      current === item.isoDate ? null : item.isoDate,
-                    );
-                  }}
-                  className="flex flex-col items-center gap-1.5 py-1 group focus:outline-none relative"
-                  title={`${item.isoDate}: ${count} ta murojaat`}
-                >
-                  <span className="text-[11px] text-slate-400 font-medium">
-                    {item.label}
-                  </span>
-                  <div
-                    className={`w-9 h-9 rounded-full flex flex-col items-center justify-center text-xs font-bold transition-all relative ${
-                      isSelected
-                        ? 'bg-[#1D4ED8] dark:bg-blue-600 text-white shadow-md shadow-blue-500/40 scale-105'
-                        : item.isToday
-                          ? 'ring-2 ring-blue-500/40 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
-                          : 'text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    <span>{item.dateNumber}</span>
-                  </div>
-                  {/* Active dot indicator if cases exist on this day */}
-                  {hasCases && (
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        isSelected
-                          ? 'bg-white'
-                          : 'bg-blue-600 dark:bg-blue-400 animate-pulse'
-                      }`}
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
-                Bugungi navbatchilik
-              </span>
-            </div>
-            <span className="text-xs font-bold text-[#1D4ED8] dark:text-blue-400 truncate max-w-[180px]">
-              {dutyRole}
-            </span>
-          </div>
-        </div>
-
-        {/* Right: Recent Conversations Feed (Filtered by Selected Date) */}
-        <div className="lg:col-span-2 bg-white dark:bg-[#111420] rounded-2xl p-4 sm:p-6 border border-slate-200/70 dark:border-slate-800 shadow-xs space-y-4">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
-                  {selectedDate
-                    ? `Murojaatlar (${selectedDate})`
-                    : 'So‘nggi murojaatlar'}
-                </h2>
-                {selectedDate && (
-                  <button
-                    onClick={() => setSelectedDate(null)}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-white bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full transition-colors"
-                    title="Filtrni tozalash"
-                  >
-                    <span>Tozalash</span>
-                    <X className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
-              <p className="text-xs text-slate-400">
-                {selectedDate
-                  ? `Tanlangan kunga oid murojaatlar ro‘yxati`
-                  : 'Yangi kelib tushgan so‘rovlar'}
-              </p>
-            </div>
-            <Link
-              href="/dashboard/inbox"
-              className="text-xs font-bold text-[#1D4ED8] dark:text-blue-400 hover:text-[#1E40AF] dark:hover:text-blue-300 flex items-center gap-1 transition-colors"
-            >
-              <span>Barchasini ko‘rish</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-
-          {casesLoading ? (
-            <div className="py-12 text-center text-xs text-slate-400 flex flex-col items-center justify-center gap-2">
-              <div className="w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
-              <span>Murojaatlar yuklanmoqda…</span>
-            </div>
-          ) : !recentCases?.data?.length ? (
-            <div className="py-12 text-center text-xs text-slate-400 space-y-2">
-              <CalendarIcon className="w-8 h-8 text-slate-300 dark:text-slate-700 mx-auto" />
-              <p className="font-semibold text-slate-600 dark:text-slate-400">
-                {selectedDate
-                  ? `${selectedDate} sanasida murojaatlar qayd etilmagan.`
-                  : 'Hozircha yangi murojaatlar yo‘q.'}
-              </p>
-              {selectedDate && (
-                <button
-                  onClick={() => setSelectedDate(null)}
-                  className="text-xs font-bold text-[#1D4ED8] dark:text-blue-400 hover:underline"
-                >
-                  Barcha yangi murojaatlarni ko‘rsatish
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              {recentCases.data.slice(0, 5).map((c) => (
-                <Link
-                  key={c.id}
-                  href={`/dashboard/conversations/${c.id}`}
-                  className="py-3 px-2 sm:px-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 rounded-xl transition-all -mx-1 sm:-mx-2 group"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="font-mono font-bold text-[11px] sm:text-xs text-[#1D4ED8] dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md shrink-0">
-                      {c.caseId}
-                    </span>
-                    <div className="min-w-0">
-                      <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate block">
-                        {c.student?.studentIdentifier
-                          ? `O‘quvchi #${c.student.studentIdentifier}`
-                          : 'O‘quvchi'}
-                      </span>
-                      <span className="text-[10px] sm:text-[11px] text-slate-400 truncate block">
-                        {new Date(c.createdAt).toLocaleDateString('uz-UZ', {
-                          timeZone: 'Asia/Tashkent',
-                          month: 'short',
-                          day: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between sm:justify-end gap-2 pt-1.5 sm:pt-0 border-t sm:border-0 border-slate-100 dark:border-slate-800/60 shrink-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <CategoryBadge category={c.category} />
-                      <StatusBadge status={c.status} />
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-slate-300 dark:text-slate-600 group-hover:text-slate-600 dark:group-hover:text-slate-300 transition-colors shrink-0" />
-                  </div>
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <div className="space-y-6 xl:col-span-2">
+          <Card className="overflow-hidden">
+            <CardHeader
+              icon={Clock}
+              title="Javob kutayotganlar"
+              description="Eng uzoq kutayotgan yuqorida"
+              action={
+                <Link href="/dashboard/unanswered" className={buttonClass('ghost')}>
+                  Hammasi <ChevronRight className="h-5 w-5" />
                 </Link>
+              }
+            />
+            {queueLoading ? (
+              <Loading />
+            ) : !queue?.data.length ? (
+              <EmptyState icon={PartyPopper} title="Kutayotgan o‘quvchi yo‘q" text="Barcha murojaatlarga javob berilgan. Rahmat!" />
+            ) : (
+              <div className="divide-y divide-line">{queue.data.map((c) => <CaseRow key={c.id} c={c} showRole={showRole} />)}</div>
+            )}
+          </Card>
+
+          <Card className="overflow-hidden">
+            <CardHeader
+              icon={Inbox}
+              title={selected ? `${fmt.date(selected)} kungi murojaatlar` : 'So‘nggi murojaatlar'}
+              description={selected ? 'Kalendarda tanlangan kun' : 'Eng yangi kelib tushganlar'}
+              action={
+                selected ? (
+                  <button type="button" onClick={() => setSelected(null)} className={buttonClass('secondary')}>
+                    <X className="h-4 w-4" /> Tozalash
+                  </button>
+                ) : (
+                  <Link href="/dashboard/inbox" className={buttonClass('ghost')}>
+                    Barchasi <ChevronRight className="h-5 w-5" />
+                  </Link>
+                )
+              }
+            />
+            {isLoading ? (
+              <Loading />
+            ) : !recent?.data.length ? (
+              <EmptyState icon={CalendarDays} title={selected ? 'Bu kunda murojaat yo‘q' : 'Hozircha murojaat yo‘q'} />
+            ) : (
+              <div className="divide-y divide-line">{recent.data.map((c) => <CaseRow key={c.id} c={c} showRole={showRole} />)}</div>
+            )}
+          </Card>
+        </div>
+
+        <div className="grid content-start gap-6 sm:grid-cols-2 xl:grid-cols-1">
+          <Card className="p-5 sm:p-6 sm:col-span-2 xl:col-span-1">
+            <h2 className="text-lg font-semibold">Umumiy holat</h2>
+            <dl className="mt-4 space-y-4">
+              <div>
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-[0.9375rem] text-fg-2">Javob berilgan</dt>
+                  <dd className="text-[0.9375rem] font-semibold">{answered} / {total} <span className="text-muted">({pct}%)</span></dd>
+                </div>
+                <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Javob berilgan murojaatlar ulushi">
+                  <div className="h-full rounded-full bg-success transition-[width]" style={{ width: `${pct}%` }} />
+                </div>
+              </div>
+              {[
+                ['O‘rtacha javob vaqti', avgLabel(stats?.averageResponseTimeMinutes)],
+                ['So‘nggi 24 soatda', `${stats?.recentActivityCount ?? 0} ta xabar`],
+                ['Murojaat qilgan o‘quvchilar', `${stats?.totalStudents ?? 0} nafar`],
+              ].map(([label, value]) => (
+                <div key={label} className="flex items-baseline justify-between gap-3 border-t border-line pt-4">
+                  <dt className="text-[0.9375rem] text-fg-2">{label}</dt>
+                  <dd className="text-[0.9375rem] font-semibold">{value}</dd>
+                </div>
               ))}
+            </dl>
+          </Card>
+
+          <Card>
+            <div className="flex items-center justify-between px-5 pt-5 sm:px-6">
+              <h2 className="text-lg font-semibold">{week.title}</h2>
+              <div className="flex items-center gap-1">
+                <button type="button" onClick={() => setWeekOffset((w) => w - 1)} aria-label="Oldingi hafta" className="grid h-11 w-11 place-items-center rounded-xl text-fg-2 hover:bg-surface-2"><ChevronLeft className="h-5 w-5" /></button>
+                {weekOffset !== 0 && (
+                  <button type="button" onClick={() => {
+                      setWeekOffset(0);
+                      setSelected(null);
+                    }} className="h-11 rounded-xl px-3 text-sm font-semibold text-accent-fg hover:bg-accent-soft">Bugun</button>
+                )}
+                <button type="button" onClick={() => setWeekOffset((w) => w + 1)} aria-label="Keyingi hafta" className="grid h-11 w-11 place-items-center rounded-xl text-fg-2 hover:bg-surface-2"><ChevronRight className="h-5 w-5" /></button>
+              </div>
             </div>
-          )}
+            <div className="grid grid-cols-7 gap-1 p-4 sm:p-5">
+              {week.days.map((d) => {
+                const count = activity?.[d.iso] ?? 0;
+                const active = selected === d.iso;
+                return (
+                  <button
+                    key={d.iso}
+                    type="button"
+                    onClick={() => setSelected(active ? null : d.iso)}
+                    aria-pressed={active}
+                    aria-label={`${d.iso}: ${count} ta murojaat`}
+                    className={cn(
+                      'flex flex-col items-center gap-1.5 rounded-xl py-2.5 transition',
+                      active ? 'bg-accent text-on-accent' : 'hover:bg-surface-2',
+                      d.today && !active && 'ring-2 ring-inset ring-accent/40',
+                    )}
+                  >
+                    <span className={cn('text-sm font-medium', active ? 'text-on-accent/85' : 'text-muted')}>{d.label}</span>
+                    <span className="text-lg font-bold">{d.day}</span>
+                    <span className={cn('h-1.5 w-1.5 rounded-full', count ? (active ? 'bg-on-accent' : 'bg-accent') : 'bg-transparent')} />
+                  </button>
+                );
+              })}
+            </div>
+          </Card>
+
+          <CategoryCard breakdown={stats?.categoryBreakdown ?? {}} total={total} />
         </div>
       </div>
-    </motion.div>
+    </Page>
+  );
+}
+
+function CategoryCard({ breakdown, total }: { breakdown: Record<string, number>; total: number }) {
+  const R = 40;
+  const C = 2 * Math.PI * R;
+  let offset = 0;
+  const slices = Object.entries(CATEGORY).map(([key, c]) => {
+    const count = breakdown[key] ?? 0;
+    const len = total ? (count / total) * C : 0;
+    const slice = { key, ...c, count, dash: `${len} ${C}`, offset: -offset };
+    offset += len;
+    return slice;
+  });
+
+  return (
+    <Card>
+      <CardHeader icon={PieChart} title="Mavzular" description="Murojaatlar toifasi bo‘yicha" />
+      <div className="flex items-center gap-6 p-5 sm:p-6">
+        <div className="relative h-36 w-36 shrink-0">
+          <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90" role="img" aria-label="Mavzular diagrammasi">
+            <circle cx="50" cy="50" r={R} fill="none" strokeWidth="14" className="stroke-surface-2" />
+            {slices.map((s) => s.count > 0 && (
+              <circle key={s.key} cx="50" cy="50" r={R} fill="none" strokeWidth="14" stroke={s.color} strokeDasharray={s.dash} strokeDashoffset={s.offset} />
+            ))}
+          </svg>
+          <div className="absolute inset-0 grid place-items-center text-center">
+            <div>
+              <div className="text-[1.75rem] font-bold leading-none">{total}</div>
+              <div className="mt-1 text-sm text-muted">jami</div>
+            </div>
+          </div>
+        </div>
+        <ul className="min-w-0 flex-1 space-y-2.5">
+          {slices.map((s) => (
+            <li key={s.key} className="flex items-center justify-between gap-3 text-[0.9375rem]">
+              <span className="flex min-w-0 items-center gap-2.5">
+                <span className="h-3 w-3 shrink-0 rounded" style={{ backgroundColor: s.color }} />
+                <span className="truncate text-fg-2">{s.label}</span>
+              </span>
+              <span className="font-semibold text-fg">{s.count}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Card>
   );
 }

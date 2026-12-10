@@ -7,7 +7,10 @@ A production-grade, privacy-first psychology support and triage system for schoo
 1. **Single Source of Truth**: PostgreSQL database accessed via backend application services. Telegram bots and the web dashboard never talk to each other directly; both are clients of the backend.
 2. **Student Privacy Minimization**: Sensitive student message content is never logged, exposed in audit logs, or dispatched to staff Telegram groups. Notifications include only Case ID (`#A81F42`), category, status, and timestamp.
 3. **Server-Side Access Control & IDOR Prevention**: Ownership guards and RBAC protect all resources. Students can only access their own cases (unauthorized requests return 404 to avoid case enumeration).
-4. **Resilient Dual Telegram Mode**: Supports both polling (development) and webhooks with secret token validation (production).
+4. **One bot for everyone**: students, teachers and the director use the same Telegram bot. The bot recognises staff by their Telegram ID (added in Dashboard → Sozlamalar) and shows them the staff menu; everyone else gets the student menu.
+5. **Resilient Telegram mode**: polling (development) or webhook with secret token validation (production).
+
+> Working on this repo? Read `CLAUDE.md` and the six files in `context/` first.
 
 ## Workspace Structure
 
@@ -18,7 +21,7 @@ feedbackschool/
 │   └── frontend/      # Next.js App Router staff dashboard (Tailwind + Motion)
 ├── packages/
 │   └── types/         # Shared domain contracts, enums, DTOs, and API responses
-├── context/           # Architecture, UI specs, security rules, and progress tracking
+├── context/           # 6 context files: plan & progress, architecture, design, code standards, performance, rules
 ├── Dockerfile         # Production multi-stage container build
 ├── railway.json       # Railway deployment manifest
 └── package.json       # Monorepo root configuration
@@ -68,6 +71,8 @@ pnpm test
 ## Production Deployment
 
 ### Backend on Railway (with PostgreSQL)
+> Paused until the Railway Hobby plan is active. See Phase 7 in `context/01-plan-and-progress.md`.
+
 1. In Railway, click **New Project** -> **Deploy from GitHub repo**.
 2. Add a **PostgreSQL** database service in the Railway project. Railway will automatically provide the `DATABASE_URL` variable.
 3. In the backend service settings:
@@ -78,8 +83,7 @@ pnpm test
    - `NODE_ENV=production`
    - `JWT_SECRET` (generate using `openssl rand -base64 32`)
    - `CORS_ORIGIN` (your Vercel frontend URL, e.g. `https://feedbackschool.vercel.app`)
-   - `STUDENT_BOT_TOKEN` & `STAFF_BOT_TOKEN` (from @BotFather)
-   - `STAFF_GROUP_ID` (Telegram group ID for triage notifications)
+   - `BOT_TOKEN` (the one school bot, from @BotFather; `STUDENT_BOT_TOKEN` is read as a fallback)
    - `ADMIN_TELEGRAM_IDS` (optional comma-separated, explicitly approved IDs;
      there is no default administrator ID)
    - `TELEGRAM_MODE=webhook`
@@ -92,4 +96,5 @@ pnpm test
 3. Set Framework Preset: **Next.js**.
 4. Configure Environment Variables:
    - `NEXT_PUBLIC_API_URL=https://<your-backend>.up.railway.app`
+   - `NEXT_PUBLIC_BOT_USERNAME=<bot username without @>` (used by the public landing page)
 5. Click **Deploy**.

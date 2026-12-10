@@ -1,0 +1,91 @@
+# 01 · Plan and progress
+
+The plan we work from, and the record of what has changed. **Read this first in every session.**
+Update the tracker at the bottom after each meaningful change. Never start a phase before the one above it is ✅, unless the owner says so.
+
+Legend: ✅ done · 🔄 in progress · ⏳ next · ⛔ blocked (waiting on owner) · 💡 idea / needs owner decision
+
+---
+
+## Goal
+
+A school support system where **students write privately to the school's staff (Direktor, Psixolog, Maslahatchi, MMIBDO‘, O‘TIBDO‘) through one Telegram bot**, staff answer from the same bot or from the web dashboard, and the student sees the answer immediately and understands it without effort.
+
+Success means:
+1. One bot. A student, a teacher and the principal all open the same bot; it shows each person the right menu.
+2. A student reads a staff answer **in the notification itself**, without extra taps.
+3. Bot texts are short, warm, and plain Uzbek. Every screen says what to do next.
+4. The dashboard is calm, readable, and puts "who is waiting for an answer" first.
+5. Every interaction feels instant (bot replies < 300 ms perceived, dashboard pages < 1 s).
+
+## Phases
+
+| # | Phase | Status |
+|---|-------|--------|
+| 0 | Context files (these six) + root `CLAUDE.md` pointer | ✅ |
+| 1 | One unified bot: role-based routing, staff bot retired | ✅ |
+| 2 | Bot copy rewrite + "reply arrives in the notification" UX | ✅ |
+| 3 | Design system refresh (tokens, typeface, components) | ✅ |
+| 4 | Website: public landing page, dashboard home = waiting queue, chat polish | ✅ |
+| 5 | Verification: typecheck, lint, unit tests, production build | ✅ |
+| 5a | Installable app (PWA) + phone-first staff panel | ✅ (real iPhone/Android install not yet tried) |
+| 6 | Run the bot locally against a test token and test DB, end-to-end | ⏳ needs a test bot token from the owner |
+| 7 | Railway: owner buys Hobby plan → deploy, set `BOT_TOKEN`, webhook, migrations | 🔄 plan paid 2026-12-10 |
+| 8 | Security: PIN per role on dashboard login (currently passwordless) | 💡 owner decision |
+
+### Phase 7 checklist (owner confirmed the Railway plan is paid, 2026-12-10)
+- [ ] Railway service env: `BOT_TOKEN` (= the old student bot token), remove `STAFF_BOT_TOKEN`, keep `TELEGRAM_MODE=webhook`, `TELEGRAM_WEBHOOK_URL`, `TELEGRAM_WEBHOOK_SECRET`, `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `CORS_ORIGIN`.
+- [ ] Deploy; confirm `/api/health` is green and logs show `bot webhook registered at …/api/telegram/bot`.
+- [ ] Old staff bot: call `deleteWebhook` for its token once (or revoke it in @BotFather) and tell staff to use the main bot.
+- [ ] Vercel: set `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_BOT_USERNAME`.
+- [ ] Smoke test: student writes → staff gets notification → staff replies → student sees reply text in the notification.
+
+## Rules for working through the plan
+- One phase at a time; finish, verify, record, then move on.
+- If a change touches architecture, design or rules, update the matching context file **in the same change**.
+- Anything that needs the owner (money, real tokens, production DB, deleting data) is written here as ⛔ and asked, never assumed.
+
+---
+
+## Change log (newest first)
+
+### 2026-12-10 · Railway unfrozen, work committed
+- Owner: "I paid for railway, now work on it. commit the changes and git push them to main branch." Rule 11 (Railway freeze) lifted; Phase 7 started.
+- Before commit: full check list green (types build, backend tsc + lint + Jest 45/45, frontend tsc + lint + build). No secrets in the commit (`.env` files are ignored; `.env.example` holds placeholders only).
+
+### 2026-12-03 · Fix: "destroy is not a function" when switching pages
+- Cause: `useEffect(() => mainRef.current?.scrollTo(...), [pathname])` in `app/dashboard/layout.tsx`. New Chrome (156) makes `scrollTo()` return a Promise, so the effect returned it and React tried to call it as the cleanup on the next page change.
+- Fix: effect bodies always use braces and return nothing or a function. Same change in `conversation-list.tsx` and `mobile-nav.tsx` (harmless there, but the same pattern). Rule added to `04-code-standards.md`.
+- Verified: 5 tab switches in the preview with no error; `tsc` and lint clean.
+
+### 2026-12-03 · Installable app (PWA) and phone-first panel
+- **PWA**: `app/manifest.ts` (name "Maktab yordam xizmati", start `/dashboard`, standalone, shortcuts to "Javob kutayotganlar" and "Barcha murojaatlar"), icons in `public/icons/` + `app/icon.svg` + `app/apple-icon.png` (source: `scripts/make-icons.mjs`), Apple web-app meta, theme colour follows the in-app theme toggle.
+- **Service worker** `public/sw.js` (registered in production only, `lib/pwa.ts`): hashed `/_next/static` and icons cache-first; pages network-first with the last copy as fallback; `public/offline.html` (no app scripts, so it always renders) when nothing is cached. Never touches the API origin, so no student text is stored on the phone. Chat pages are not cached. Bump `VERSION` in `sw.js` to drop old caches. `/sw.js` is served `no-cache` (`next.config.js`).
+- **Install**: `InstallCard` on the dashboard home (dismissable), in the "Ko‘proq" sheet and in Sozlamalar. Android/desktop Chrome: one-tap install (prompt caught early by an inline head script). iPhone Safari: two-step instructions (Ulashish → Bosh ekranga).
+- **Phone shell**: bottom tab bar Asosiy · Kutmoqda · Murojaatlar · O‘quvchilar · Ko‘proq (pill on the active tab, waiting-count badge); the hamburger drawer is gone, "Ko‘proq" opens a drag-to-close bottom sheet (Javob berilganlar, Statistika, Sozlamalar, dark mode switch, install, role switch, sign-out). Top bar shows role + live/offline state. Safe-area insets everywhere (notch, home bar, landscape).
+- **App feel**: pull-to-refresh on every list page (`components/pull-to-refresh.tsx`), offline bar, waiting count on the home-screen icon (Badging API), light haptic tick on Android, scroll-to-top on page change, no rubber-band on the installed window.
+- **Chat on phones**: full screen (top bar hidden), one-line header with status, actions in a ⋮ menu; composer is a rounded auto-growing box (1–6 lines) with a round send button; the counter appears only near the 4000 limit; keyboard keeps the composer visible (`interactive-widget=resizes-content` on Android, `--app-h` from visualViewport on iPhone).
+- **Lists**: case rows are two tight lines on phones (time on the right, status badge only when not waiting); filters = search, topic + order side by side, status as one-tap chips; stat cards two per row; card headers drop icon/description on phones so titles never wrap.
+- **Landing**: full-width stacked hero buttons on phones, "Kirish" label on the staff button, brand on one line.
+- **Verified**: frontend tsc + lint clean, production build OK; at 375 px (light/dark) and 1280 px on fake data, no horizontal overflow; production server: service worker active, caches only same-origin files, uncached page offline shows the offline screen, cached `/dashboard` opens offline. **Not verified**: install on a real iPhone/Android, iOS keyboard behaviour, pull-to-refresh on a real touch screen.
+
+### 2026-12-03 · Unified bot, new copy, design refresh
+- **Bot**: `StaffBotController` and `StudentBotController` replaced by one `SchoolBot` (`apps/backend/src/telegram/bot/`). Every update resolves the sender once (`UsersService.findByTelegramId`, cached); active STAFF/ADMIN go to `StaffFlow`, everyone else to `StudentFlow`. One session per user (`bot:<id>`), one webhook path `/api/telegram/bot` (old `/student` path still accepted, `/staff` answers 200 and does nothing).
+- **Config**: `BOT_TOKEN` is the one token; falls back to `STUDENT_BOT_TOKEN` so existing envs keep working. `STAFF_BOT_TOKEN` is ignored.
+- **Copy**: all bot strings moved into `telegram/bot/texts.ts`. Step counters ("1/3"), plain verbs, one instruction per screen, role names instead of "Mutaxassis".
+- **Student reply UX**: when staff replies, the student's notification contains the reply text itself, signed with the role (e.g. "🧠 Psixolog"), plus buttons "✍️ Javob yozish" and "📜 Butun suhbat". Unread staff replies are marked `readAt` once delivered, so a burst of replies arrives as one notification.
+- **Staff onboarding**: `/id` works for anyone; admin adds the person in Dashboard → Sozlamalar with that ID. If the person had already used the bot as a student, their account is upgraded to staff instead of failing with "already exists".
+- **Design**: "Daftar" design system — notebook paper, fountain-pen ink, chalk-yellow for waiting; typeface Onest (self-hosted via `next/font`). Public landing page at `/`. Dashboard home leads with the waiting queue and how long each student has waited. Chat uses day separators and role-signed bubbles.
+- **Fixes found on the way**: dates showed as "M12 3 05:50" (browsers' Uzbek locale has no month names) → spelled-out months on web and bot ("3-dekabr, 14:05"); `/login` overflowed by 25 px on 375 px phones (pre-existing); case rows were cramped on laptops → two-line rows; card actions wrapped on phones.
+- **Migration** `20261203000000_mark_delivered_staff_replies`: data-only, marks old staff replies as delivered so they are not re-sent.
+- **Verified**: backend `tsc` + eslint clean, Jest 45/45 (new tests: routing by role, disabled staff, reply-in-notification, 4096-char limit, claim/release on failure, retired `/staff` webhook path). Frontend `tsc` + `next lint` clean, `next build` OK (landing `/` is static, 96 kB first load). Visual check against a mock API with fake data at 375 px and desktop, light and dark: no horizontal overflow, no text under 13 px except count badges.
+- **Not verified**: the bot against real Telegram (Phase 6). Real token + real DB were deliberately not used.
+- **Docs**: 14 older context files moved to `context/archive/` (kept for history, no longer authoritative). These six files replace them. Root `CLAUDE.md` points every session here.
+
+### 2026-11-20 · Overhaul (before this plan)
+See `context/archive/PLAN-2026-11-overhaul.md`: shared bot base, notification outbox, slim indexes migration, UI kit, bug fixes B1–B12 and P1–P8.
+
+## Open questions for the owner
+1. Test bot token + test database for Phase 6 (the local `.env` points at the real bot and real DB, so it is not started automatically).
+2. Should the student's lock-screen preview show the reply text? Currently yes (owner asked for the easiest possible reading). Switch off by setting `INCLUDE_REPLY_IN_NOTIFICATION = false` in `apps/backend/src/notifications/notifications.service.ts`.
+3. Dashboard role login is passwordless — add a PIN per role? (Phase 8)

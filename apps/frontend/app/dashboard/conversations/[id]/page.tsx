@@ -1,376 +1,322 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import * as z from 'zod';
-import { motion, useReducedMotion } from 'motion/react';
-import {
-  ArrowLeft,
-  Send,
-  CheckCircle2,
-  Lock,
-  Clock,
-  Loader2,
-  ShieldAlert,
-  AlertCircle,
-} from 'lucide-react';
-import { apiClient, ApiError, paginatedApiClient } from '@/lib/api';
-import {
-  ConversationDetail,
-  ConversationMessage,
-  ConversationStatus,
-  SenderType,
-} from '@psychology/types';
-import { StatusBadge, CategoryBadge } from '@/components/badges';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, CheckCircle2, Loader2, Lock, MoreVertical, RotateCcw, Send, ShieldAlert } from 'lucide-react';
+import { ConversationDetail, ConversationMessage, ConversationStatus, SenderType } from '@psychology/types';
+import { ApiError, apiClient, paginatedApiClient } from '@/lib/api';
+import { dayLabel, fmt, roleName, sameDay, studentName } from '@/lib/labels';
+import { cn } from '@/lib/utils';
+import { haptic } from '@/lib/pwa';
+import { Alert, Button, Card, CaseId, CategoryBadge, EmptyState, Loading, StatusBadge } from '@/components/ui';
 
-const messageSchema = z.object({
-  content: z
-    .string()
-    .trim()
-    .min(1, 'Xabaringizni yozing')
-    .max(4000, 'Xabar 4000 belgidan oshmasin'),
-});
+const MAX = 4000;
+/** The counter appears only when it matters. */
+const WARN_AT = MAX - 400;
+/** One-tap openers for busy staff; they fill the box, the person finishes the sentence. */
+const STARTERS = [
+  'Xabaringiz uchun rahmat. ',
+  'Tushundim, bu haqda gaplashamiz. ',
+  'Iltimos, tanaffusda kabinetimga kiring. ',
+  'Batafsilroq yoza olasizmi? ',
+];
 
-type MessageFormData = z.infer<typeof messageSchema>;
-
-export default function ConversationDetailPage() {
-  const params = useParams();
-  const [messagePage, setMessagePage] = useState(1);
-  const reduceMotion = useReducedMotion();
+export default function ConversationPage() {
+  const id = useParams()?.id as string;
   const router = useRouter();
   const queryClient = useQueryClient();
-  const conversationId = params?.id as string;
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const [composerError, setComposerError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [draft, setDraft] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const endRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLTextAreaElement>(null);
 
-  // 1. Fetch Conversation Details
-  const { data: conv, isLoading: convLoading } = useQuery({
-    queryKey: ['conversation', conversationId],
-    queryFn: () =>
-      apiClient<ConversationDetail>(`/api/conversations/${conversationId}`),
-    enabled: Boolean(conversationId),
+  const { data: conv, isLoading } = useQuery({
+    queryKey: ['conversation', id],
+    queryFn: () => apiClient<ConversationDetail>(`/api/conversations/${id}`),
+    enabled: Boolean(id),
+  });
+  const { data: messages } = useQuery({
+    queryKey: ['messages', id, page],
+    queryFn: () => paginatedApiClient<ConversationMessage>(`/api/conversations/${id}/messages?limit=30&page=${page}`),
+    enabled: Boolean(id),
   });
 
-  // 2. Fetch Messages
-  const { data: messagesData, isLoading: messagesLoading } = useQuery({
-    queryKey: ['messages', conversationId, messagePage],
-    queryFn: () =>
-      paginatedApiClient<ConversationMessage>(
-        `/api/conversations/${conversationId}/messages?limit=20&page=${messagePage}`,
-      ),
-    enabled: Boolean(conversationId),
-  });
-
-  // Scroll to bottom on new messages
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth' });
-  }, [messagesData?.data?.length, reduceMotion]);
-
-  // 3. React Hook Form for Composer
-  const {
-    register,
-    handleSubmit,
-    reset,
-    watch,
-  } = useForm<MessageFormData>({
-    resolver: zodResolver(messageSchema),
-    defaultValues: { content: '' },
-  });
-
-  const contentValue = watch('content') || '';
-
-  // 4. Send Message Mutation
-  const sendMessageMutation = useMutation({
-    mutationFn: (data: MessageFormData) =>
-      apiClient(`/api/conversations/${conversationId}/messages`, {
-        method: 'POST',
-        body: JSON.stringify(data),
-      }),
-    onMutate: () => { setComposerError(null); },
-    onSuccess: () => {
-      reset();
-      setMessagePage(1);
-      setComposerError(null);
-      queryClient.invalidateQueries({ queryKey: ['conversation', conversationId] });
-      queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
-      queryClient.invalidateQueries({ queryKey: ['conversations'] });
-      queryClient.invalidateQueries({ queryKey: ['statistics'] });
-    },
-    onError: (err: unknown) => {
-      setComposerError(
-        err instanceof ApiError ? err.message : 'Javob yuborilmadi',
-      );
-    },
-  });
-
-  // 5. Update Status Mutation
-  const updateStatusMutation = useMutation({
-    mutationFn: (status: ConversationStatus) =>
-      apiClient(`/api/conversations/${conversationId}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status }),
-      }),
-    onMutate: async (status: ConversationStatus) => {
-      await queryClient.cancelQueries({ queryKey: ['conversation', conversationId] });
-      const previousConversation = queryClient.getQueryData<ConversationDetail>([
-        'conversation',
-        conversationId,
-      ]);
-      queryClient.setQueryData<ConversationDetail>(
-        ['conversation', conversationId],
-        (current) => (current ? { ...current, status, updatedAt: new Date().toISOString() } : current),
-      );
-      return { previousConversation };
-    },
-    onError: (_err, _status, context) => {
-      setComposerError("Holat o‘zgarmadi. Qayta urinib ko‘ring.");
-      if (context?.previousConversation) {
-        queryClient.setQueryData(['conversation', conversationId], context.previousConversation);
-      }
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['conversation', conversationId] });
-      queryClient.invalidateQueries({ queryKey: ['conversations'] });
-      queryClient.invalidateQueries({ queryKey: ['statistics'] });
-    },
-  });
-
-  const onSendMessage = (data: MessageFormData) => {
-    sendMessageMutation.mutate(data);
-  };
-
-  if (convLoading || messagesLoading) {
-    return (
-      <div className="h-full flex flex-col items-center justify-center gap-3 text-xs text-text-muted">
-        <Loader2 className="w-6 h-6 animate-spin text-accent-primary" />
-        <span>Murojaat yuklanmoqda…</span>
-      </div>
+  const refresh = () =>
+    ['conversation', 'messages', 'conversations', 'statistics'].forEach((key) =>
+      queryClient.invalidateQueries({ queryKey: key === 'conversation' || key === 'messages' ? [key, id] : [key] }),
     );
-  }
 
+  const send = useMutation({
+    mutationFn: (content: string) => apiClient(`/api/conversations/${id}/messages`, { method: 'POST', body: JSON.stringify({ content }) }),
+    onMutate: () => setError(null),
+    onSuccess: () => {
+      haptic();
+      setDraft('');
+      setPage(1);
+      refresh();
+    },
+    onError: (err) => setError(err instanceof ApiError ? err.message : 'Javob yuborilmadi.'),
+  });
+
+  const setStatus = useMutation({
+    mutationFn: (status: ConversationStatus) => apiClient(`/api/conversations/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+    onMutate: (status) => {
+      const previous = queryClient.getQueryData<ConversationDetail>(['conversation', id]);
+      queryClient.setQueryData<ConversationDetail>(['conversation', id], (c) => (c ? { ...c, status } : c));
+      return { previous };
+    },
+    onError: (_e, _s, ctx) => {
+      setError('Holat o‘zgarmadi. Qayta urinib ko‘ring.');
+      if (ctx?.previous) queryClient.setQueryData(['conversation', id], ctx.previous);
+    },
+    onSuccess: refresh,
+  });
+
+  useEffect(() => {
+    if (page === 1) endRef.current?.scrollIntoView({ block: 'end' });
+  }, [messages?.data.length, page]);
+
+  // The reply box grows with the text, up to about six lines, then scrolls.
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    box.style.height = 'auto';
+    const full = box.scrollHeight + 2; // + top/bottom border
+    box.style.height = `${Math.min(full, 168)}px`;
+    box.style.overflowY = full > 168 ? 'auto' : 'hidden';
+  }, [draft]);
+
+  if (isLoading) return <Loading className="h-full" label="Murojaat yuklanmoqda…" />;
   if (!conv) {
     return (
-      <div className="h-full flex flex-col items-center justify-center gap-3 text-xs">
-        <ShieldAlert className="w-8 h-8 text-state-error" />
-        <p className="font-semibold text-text-primary">Murojaat topilmadi</p>
-        <button
-          onClick={() => router.push('/dashboard/inbox')}
-          className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-text-primary"
-        >
-          Murojaatlarga qaytish
-        </button>
-      </div>
+      <EmptyState
+        icon={ShieldAlert}
+        title="Murojaat topilmadi"
+        action={<Button variant="secondary" onClick={() => router.push('/dashboard/inbox')}>Murojaatlarga qaytish</Button>}
+      />
     );
   }
 
-  const isClosed = conv.status === ConversationStatus.CLOSED;
-  const studentAnon = conv.student?.studentIdentifier
-    ? `O‘quvchi #${conv.student.studentIdentifier}`
-    : 'O‘quvchi';
+  const closed = conv.status === ConversationStatus.CLOSED;
+  const name = studentName(conv);
+  const role = roleName(conv.recipientRoleId);
+  const text = draft.trim();
+  const submit = () => text && text.length <= MAX && !send.isPending && send.mutate(text);
+  const back = () => (window.history.length > 1 ? router.back() : router.push('/dashboard/inbox'));
+  const act = (status: ConversationStatus) => {
+    setMenuOpen(false);
+    haptic();
+    setStatus.mutate(status);
+  };
+
+  const actions = (
+    <>
+      {!closed && conv.status !== ConversationStatus.ANSWERED && (
+        <Button variant="secondary" onClick={() => act(ConversationStatus.ANSWERED)} disabled={setStatus.isPending}>
+          <CheckCircle2 className="h-5 w-5 text-success" /> Javob berildi
+        </Button>
+      )}
+      {closed ? (
+        <Button variant="secondary" onClick={() => act(ConversationStatus.ANSWERED)} disabled={setStatus.isPending}>
+          <RotateCcw className="h-5 w-5" /> Qayta ochish
+        </Button>
+      ) : (
+        <Button variant="danger" onClick={() => act(ConversationStatus.CLOSED)} disabled={setStatus.isPending}>
+          <Lock className="h-5 w-5" /> Yopish
+        </Button>
+      )}
+    </>
+  );
 
   return (
-    <motion.div
-      initial={{ opacity: 0, x: 8 }}
-      animate={{ opacity: 1, x: 0 }}
-      transition={{ duration: 0.2 }}
-      className="flex flex-col h-[calc(100dvh-3.5rem)] sm:h-[calc(100vh-7.5rem)] max-w-5xl mx-auto bg-white dark:bg-[#111420] sm:rounded-2xl border-0 sm:border border-slate-200/70 dark:border-slate-800 sm:shadow-xs overflow-hidden"
-    >
-      {/* 1. Case Header */}
-      <div className="p-3 sm:p-4 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white/95 dark:bg-[#111420]/95 backdrop-blur-md sticky top-0 z-10 shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <button
-            onClick={() => router.back()}
-            className="p-2 -ml-1 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer active:scale-95 shrink-0"
-            aria-label="Orqaga"
-          >
-            <ArrowLeft className="w-5 h-5" />
+    <div className="mx-auto flex h-full max-w-content gap-6">
+      <section className="flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-surface lg:rounded-2xl lg:border lg:border-line">
+        {/* Header: back, who, status; actions inline on tablets, in a menu on phones */}
+        <header
+          className="relative flex shrink-0 items-center gap-2 border-b border-line bg-surface px-2 py-2 sm:gap-3 sm:px-5 sm:py-3 lg:px-6 lg:py-4"
+          style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}
+        >
+          <button type="button" onClick={back} aria-label="Orqaga" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-fg-2 hover:bg-surface-2 active:bg-surface-2">
+            <ArrowLeft className="h-6 w-6" />
           </button>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="font-mono font-bold text-xs text-[#1D4ED8] dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded-md shrink-0">
-                {conv.caseId}
-              </span>
-              <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
-                {studentAnon}
-              </span>
-              <CategoryBadge category={conv.category} />
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-2">
+              <CaseId>{conv.caseId}</CaseId>
+              <span className="truncate text-base font-semibold sm:text-lg">{name}</span>
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 2xl:hidden">
               <StatusBadge status={conv.status} />
+              <span className="hidden sm:inline-flex"><CategoryBadge category={conv.category} /></span>
             </div>
-            <p className="text-[10px] text-slate-400 mt-0.5 truncate">
-              {new Date(conv.createdAt).toLocaleString('uz-UZ', { timeZone: 'Asia/Tashkent' })}
-            </p>
           </div>
-        </div>
-
-        {/* Action Controls */}
-        <div className="flex items-center gap-1.5 self-end sm:self-auto shrink-0">
-          {!isClosed && conv.status !== ConversationStatus.ANSWERED && (
-            <button
-              onClick={() =>
-                updateStatusMutation.mutate(ConversationStatus.ANSWERED)
-              }
-              disabled={updateStatusMutation.isPending}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 transition-colors disabled:opacity-50 cursor-pointer"
-            >
-              <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-              <span>Javob berildi</span>
-            </button>
-          )}
-
-          {!isClosed ? (
-            <button
-              onClick={() =>
-                updateStatusMutation.mutate(ConversationStatus.CLOSED)
-              }
-              disabled={updateStatusMutation.isPending}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[11px] font-bold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white transition-colors disabled:opacity-50 cursor-pointer"
-            >
-              <Lock className="w-3 h-3" />
-              <span>Yopish</span>
-            </button>
-          ) : (
-            <button
-              onClick={() =>
-                updateStatusMutation.mutate(ConversationStatus.ANSWERED)
-              }
-              disabled={updateStatusMutation.isPending}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 transition-colors disabled:opacity-50 cursor-pointer"
-            >
-              <span>Qayta ochish</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* 2. Message History Timeline */}
-      <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 bg-slate-50/60 dark:bg-[#0C0E17]">
-        {messagesData && messagesData.meta.totalPages > 1 && (
-          <div className="flex items-center justify-center gap-3 text-xs">
-            <button
-              className="px-3 py-1 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 font-medium hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 disabled:opacity-40"
-              disabled={!messagesData.meta.hasPreviousPage}
-              onClick={() => setMessagePage(messagePage - 1)}
-            >
-              Yangiroq
-            </button>
-            <span className="text-slate-400">{messagePage} / {messagesData.meta.totalPages}</span>
-            <button
-              className="px-3 py-1 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 font-medium hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 disabled:opacity-40"
-              disabled={!messagesData.meta.hasNextPage}
-              onClick={() => setMessagePage(messagePage + 1)}
-            >
-              Oldinroq
-            </button>
-          </div>
-        )}
-        {messagesData?.data.map((msg) => {
-          const isStaff = msg.senderType === SenderType.STAFF;
-          return (
-            <motion.div
-              key={msg.id}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.15 }}
-              className={`flex flex-col ${isStaff ? 'items-end' : 'items-start'}`}
-            >
-              <div
-                className={`max-w-[85%] sm:max-w-[70%] rounded-2xl p-3 sm:p-4 ${
-                  isStaff
-                    ? 'bg-[#2563EB] text-white rounded-br-xs shadow-md shadow-blue-600/25'
-                    : 'bg-white dark:bg-[#161A29] text-slate-900 dark:text-slate-100 border border-slate-200/80 dark:border-slate-800 rounded-bl-xs shadow-xs'
-                }`}
-              >
-                {/* Message Header */}
-                <div
-                  className={`flex items-center gap-2 mb-1.5 text-[11px] ${
-                    isStaff ? 'text-white/80' : 'text-slate-400'
-                  }`}
-                >
-                  <span className="font-bold">
-                    {isStaff ? 'Xodim' : studentAnon}
-                  </span>
-                  <span>•</span>
-                  <span>
-                    {new Date(msg.createdAt).toLocaleTimeString('uz-UZ', { timeZone: 'Asia/Tashkent',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </span>
-                </div>
-
-                {/* Message Body */}
-                <p className="text-xs leading-relaxed whitespace-pre-wrap select-text">
-                  {msg.content}
-                </p>
+          <div className="hidden gap-2 sm:flex 2xl:hidden">{actions}</div>
+          <button
+            type="button"
+            onClick={() => setMenuOpen((o) => !o)}
+            aria-label="Amallar"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-fg-2 hover:bg-surface-2 active:bg-surface-2 sm:hidden"
+          >
+            <MoreVertical className="h-6 w-6" />
+          </button>
+          {menuOpen && (
+            <>
+              <button type="button" aria-label="Menyuni yopish" className="fixed inset-0 z-30 cursor-default sm:hidden" onClick={() => setMenuOpen(false)} />
+              <div role="menu" className="absolute right-2 top-full z-40 mt-1 grid w-60 gap-2 rounded-2xl border border-line bg-surface p-2 shadow-xl sm:hidden [&>*]:w-full [&>*]:justify-start">
+                {actions}
               </div>
-            </motion.div>
-          );
-        })}
-        <div ref={messagesEndRef} />
-      </div>
+            </>
+          )}
+        </header>
 
-      {/* 3. Fixed Response Composer at Bottom */}
-      <div className="p-3 sm:p-4 border-t border-slate-100 dark:border-slate-800 bg-white/95 dark:bg-[#111420]/95 backdrop-blur-md shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        {isClosed ? (
-          <div className="p-3 rounded-xl bg-slate-100/80 dark:bg-slate-800/80 text-center text-xs text-slate-500 dark:text-slate-400 flex items-center justify-center gap-2">
-            <Lock className="w-3.5 h-3.5 text-slate-400" />
-            <span>Murojaat yopilgan. Javob yozish uchun qayta oching.</span>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit(onSendMessage)} className="space-y-2">
-            {composerError && (
-              <div className="p-2.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 flex items-center gap-2 text-xs text-red-600 dark:text-red-400">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{composerError}</span>
-              </div>
-            )}
-
-            <div className="relative">
-              <textarea
-                placeholder="Javobingizni yozing…"
-                rows={2}
-                aria-label="Javobingiz"
-                disabled={sendMessageMutation.isPending}
-                {...register('content')}
-                className="w-full p-2.5 sm:p-3 text-base sm:text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25 focus:border-[#2563EB] resize-none placeholder:text-slate-400 transition-all"
-              />
+        {/* Messages */}
+        <div className="flex-1 space-y-3 overflow-y-auto overscroll-y-contain bg-bg px-3 py-4 sm:space-y-4 sm:px-6 sm:py-6 lg:px-10">
+          {messages && messages.meta.hasNextPage && (
+            <div className="text-center">
+              <Button variant="secondary" onClick={() => setPage((p) => p + 1)}>Eskiroq xabarlar</Button>
             </div>
-
-            <div className="flex items-center justify-between pt-0.5">
-              <span
-                className={`text-[10px] sm:text-[11px] ${
-                  contentValue.length > 4000
-                    ? 'text-red-500 font-bold'
-                    : 'text-slate-400'
-                }`}
-              >
-                {contentValue.length} / 4000 belgi
-              </span>
-
-              <button
-                type="submit"
-                disabled={sendMessageMutation.isPending || !contentValue.trim() || contentValue.length > 4000}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold shadow-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-              >
-                {sendMessageMutation.isPending ? (
-                  <>
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Yuborilmoqda…</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Yuborish</span>
-                    <Send className="w-3.5 h-3.5" />
-                  </>
+          )}
+          {messages?.data.map((m, i) => {
+            const staff = m.senderType === SenderType.STAFF;
+            const prev = messages.data[i - 1];
+            const newDay = !prev || !sameDay(prev.createdAt, m.createdAt);
+            return (
+              <React.Fragment key={m.id}>
+                {newDay && (
+                  <div className="flex justify-center py-1">
+                    <span className="rounded-full bg-surface-2 px-3 py-1 text-sm font-semibold text-fg-2">{dayLabel(m.createdAt)}</span>
+                  </div>
                 )}
-              </button>
+                <div className={cn('flex', staff ? 'justify-end' : 'justify-start')}>
+                  <div
+                    className={cn(
+                      'max-w-[88%] rounded-2xl px-4 py-3 sm:max-w-[75%] xl:max-w-[62%]',
+                      staff ? 'rounded-br-md bg-accent text-on-accent' : 'rounded-bl-md border border-line bg-surface text-fg',
+                    )}
+                  >
+                    <div className={cn('mb-1 flex items-center gap-2 text-sm', staff ? 'text-on-accent/80' : 'text-muted')}>
+                      <span className="font-semibold">{staff ? `${role} (siz)` : name}</span>
+                      <time dateTime={String(m.createdAt)}>{fmt.time(m.createdAt)}</time>
+                    </div>
+                    <p className="select-text whitespace-pre-wrap break-words text-base leading-relaxed">{m.content}</p>
+                  </div>
+                </div>
+              </React.Fragment>
+            );
+          })}
+          {page > 1 && (
+            <div className="text-center">
+              <Button variant="secondary" onClick={() => setPage((p) => p - 1)}>Yangiroq xabarlar</Button>
             </div>
-          </form>
-        )}
-      </div>
-    </motion.div>
+          )}
+          <div ref={endRef} />
+        </div>
+
+        {/* Composer */}
+        <footer
+          className="shrink-0 border-t border-line bg-surface px-3 pt-3 sm:px-4 lg:px-6"
+          style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+        >
+          {error && <div className="mb-3"><Alert>{error}</Alert></div>}
+          {closed ? (
+            <p className="flex items-center justify-center gap-2 rounded-xl bg-surface-2 p-4 text-base text-muted">
+              <Lock className="h-5 w-5 shrink-0" /> Murojaat yopilgan. Javob yozish uchun qayta oching.
+            </p>
+          ) : (
+            <>
+              {!draft && (
+                <div className="-mx-3 mb-3 flex gap-2 overflow-x-auto px-3 [scrollbar-width:none] sm:mx-0 sm:px-0" aria-label="Tayyor iboralar">
+                  {STARTERS.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => {
+                        setDraft(t);
+                        boxRef.current?.focus();
+                      }}
+                      className="h-10 shrink-0 rounded-full border border-line bg-surface px-4 text-sm font-medium text-fg-2 transition hover:border-accent hover:text-accent-fg active:bg-surface-2"
+                    >
+                      {t.trim()}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <form
+                className="flex items-end gap-2 sm:gap-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  submit();
+                }}
+              >
+                <label className="min-w-0 flex-1">
+                  <span className="sr-only">Javobingiz</span>
+                  <textarea
+                    ref={boxRef}
+                    rows={1}
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit();
+                    }}
+                    placeholder="Javobingizni yozing…"
+                    enterKeyHint="enter"
+                    autoCapitalize="sentences"
+                    disabled={send.isPending}
+                    className="field block h-12 min-h-12 resize-none rounded-3xl px-5 py-3 leading-normal"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  aria-label="Yuborish"
+                  disabled={!text || draft.length > MAX || send.isPending}
+                  className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-accent text-on-accent transition hover:bg-accent-hover active:scale-95 disabled:opacity-40"
+                >
+                  {send.isPending ? <Loader2 className="h-5 w-5 animate-spin" /> : <Send className="h-5 w-5" />}
+                </button>
+              </form>
+              <div className={cn('mt-1.5 justify-between gap-3 px-2 text-sm text-muted', draft.length > WARN_AT ? 'flex' : 'hidden lg:flex')}>
+                <span className="hidden lg:inline">Ctrl + Enter — yuborish</span>
+                {draft.length > WARN_AT && (
+                  <span className={cn('ml-auto tabular-nums', draft.length > MAX && 'font-semibold text-danger')}>
+                    {draft.length} / {MAX}
+                  </span>
+                )}
+              </div>
+            </>
+          )}
+        </footer>
+      </section>
+
+      {/* Details panel — only on wide screens, where there is room for it */}
+      <aside className="hidden w-80 shrink-0 space-y-6 2xl:block">
+        <Card className="space-y-5 p-6">
+          <h2 className="text-lg font-semibold">Murojaat haqida</h2>
+          <dl className="space-y-4 text-[0.9375rem]">
+            {[
+              ['Holat', <StatusBadge key="s" status={conv.status} />],
+              ['Mavzu', <CategoryBadge key="c" category={conv.category} />],
+              ['O‘quvchi', name],
+              ['Yaratilgan', fmt.dateTime(conv.createdAt)],
+              ['Oxirgi faollik', fmt.dateTime(conv.lastMessageAt || conv.updatedAt)],
+              ['Xabarlar', conv._count?.messages ?? messages?.meta.total ?? 0],
+            ].map(([label, value]) => (
+              <div key={String(label)} className="flex items-center justify-between gap-3">
+                <dt className="text-muted">{label}</dt>
+                <dd className="text-right font-semibold text-fg">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="grid gap-2 border-t border-line pt-5">{actions}</div>
+        </Card>
+        <Card className="p-6 text-[0.9375rem] text-muted">
+          <ShieldAlert className="mb-2 h-6 w-6 text-accent" />
+          O‘quvchining shaxsi maxfiy. Javobingiz unga Telegram botda darhol, to‘liq matni bilan yetkaziladi. U sizni ismingiz bilan emas, «{role}» deb ko‘radi.
+        </Card>
+      </aside>
+    </div>
   );
 }

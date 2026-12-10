@@ -3,7 +3,6 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
-  Logger,
 } from '@nestjs/common';
 import {
   ConversationCategory,
@@ -25,12 +24,10 @@ import { CreateConversationDto } from './dto/create-conversation.dto';
 import { UpdateConversationDto } from './dto/update-conversation.dto';
 import { ConversationFilterDto } from './dto/conversation-filter.dto';
 import { InMemoryCacheService } from '../common/cache/in-memory-cache.service';
-import { VALID_ROLE_IDS, STAFF_ROLES, StaffRoleId } from '../auth/dto/role-login.dto';
 import * as crypto from 'crypto';
 
 @Injectable()
 export class ConversationsService {
-  private readonly logger = new Logger(ConversationsService.name);
 
   constructor(
     private readonly prisma: PrismaService,
@@ -81,88 +78,36 @@ export class ConversationsService {
       if (existing && existing.senderId === studentUser.id) return existing.conversation;
     }
     const recipientRoleId = dto.recipientRoleId || 'psychologist';
-    let recipient = await this.prisma.staffRole.findFirst({
-      where: {
-        id: recipientRoleId,
-        isActive: true,
-        OR: [
-          { users: { some: { role: { in: [UserRole.STAFF, UserRole.ADMIN] }, isActive: true } } },
-          { id: { in: VALID_ROLE_IDS } },
-        ],
-      },
-    });
-
-    // Auto-create standard role if not yet present
-    if (!recipient && (VALID_ROLE_IDS as readonly string[]).includes(recipientRoleId)) {
-      recipient = await this.prisma.staffRole.upsert({
-        where: { id: recipientRoleId },
-        update: { isActive: true },
-        create: {
-          id: recipientRoleId,
-          name: STAFF_ROLES[recipientRoleId as StaffRoleId],
-          isActive: true,
-        },
-      });
-    }
-
+    // Standard roles are synced at boot; the cached role list avoids a query on the hot path.
+    const recipient = (await this.usersService.listRoles(true)).some((role) => role.id === recipientRoleId);
     if (!recipient) throw new BadRequestException('Qabul qiluvchi hozir mavjud emas.');
     const caseId = this.generateCaseId();
 
     // Atomic transaction: create case + initial message
-    const executeWithRetry = async () => {
-      let attempts = 0;
-      while (attempts < 2) {
-        attempts++;
-        try {
-          return await this.prisma.$transaction(
-            async (tx) => {
-              const conversation = await tx.conversation.create({
-                data: {
-                  caseId,
-                  recipientRoleId,
-                  studentId: studentUser.id,
-                  category: dto.category,
-                  status: ConversationStatus.UNANSWERED,
-                },
-              });
+    const result = await this.prisma.transact(async (tx) => {
+      const conversation = await tx.conversation.create({
+        data: {
+          caseId,
+          recipientRoleId,
+          studentId: studentUser.id,
+          category: dto.category,
+          status: ConversationStatus.UNANSWERED,
+        },
+    });
 
-              const message = await tx.message.create({
-                data: {
-                  conversationId: conversation.id,
-                  senderId: studentUser.id,
-                  senderType: SenderType.STUDENT,
-                  content: dto.initialMessage.trim(),
-                  sourceKey,
-                },
-              });
+    const message = await tx.message.create({
+      data: {
+        conversationId: conversation.id,
+        senderId: studentUser.id,
+        senderType: SenderType.STUDENT,
+        content: dto.initialMessage.trim(),
+        sourceKey,
+      },
+    });
 
-              await this.notificationsService.enqueueStaff(tx, recipientRoleId, caseId);
-              return { conversation, message };
-            },
-            {
-              maxWait: 10000,
-              timeout: 30000,
-            },
-          );
-        } catch (err: any) {
-          if (
-            attempts < 2 &&
-            (err?.message?.includes('Transaction not found') ||
-              err?.message?.includes('closed transaction') ||
-              err?.code === 'P2028' ||
-              err?.code === 'P2024')
-          ) {
-            this.logger.warn(`Prisma tranzaksiyasida vaqtinchalik xatolik (${err?.message}), qayta urinilmoqda...`);
-            await new Promise((r) => setTimeout(r, 500));
-            continue;
-          }
-          throw err;
-        }
-      }
-      throw new Error('Transaction failed after retries');
-    };
-
-    const result = await executeWithRetry();
+    await this.notificationsService.enqueueStaff(tx, recipientRoleId, caseId, true);
+    return { conversation, message };
+    });
     this.notificationsService.triggerDrain?.();
 
     const createdAtIso = result.conversation.createdAt.toISOString();
@@ -264,6 +209,7 @@ export class ConversationsService {
         select: {
           id: true,
           caseId: true,
+          recipientRoleId: true,
           status: true,
           category: true,
           createdAt: true,
@@ -322,14 +268,17 @@ export class ConversationsService {
       return cached;
     }
 
+    // Range predicate (Tashkent is UTC+5, no DST) so the createdAt index can be used.
+    const [year, mon] = targetMonth.split('-').map(Number) as [number, number];
+    const from = new Date(Date.UTC(year, mon - 1, 1, -5));
+    const to = new Date(Date.UTC(year, mon, 1, -5));
     const rows = await this.prisma.$queryRaw<{ date: string; count: number }[]>`
       SELECT TO_CHAR("createdAt" AT TIME ZONE 'Asia/Tashkent', 'YYYY-MM-DD') AS date,
              COUNT(*)::int AS count
       FROM conversations
       WHERE (${admin} OR "recipientRoleId" = ${roleId})
-        AND TO_CHAR("createdAt" AT TIME ZONE 'Asia/Tashkent', 'YYYY-MM') = ${targetMonth}
+        AND "createdAt" >= ${from} AND "createdAt" < ${to}
       GROUP BY 1
-      ORDER BY 1 ASC
     `;
 
     const dates: Record<string, number> = {};

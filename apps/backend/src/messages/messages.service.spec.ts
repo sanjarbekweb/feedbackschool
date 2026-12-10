@@ -32,16 +32,11 @@ describe('MessagesService', () => {
       message: { create: jest.fn().mockResolvedValue(message) },
       conversation: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-        update: jest.fn().mockResolvedValue({
-          status: ConversationStatus.UNANSWERED,
-          category: conversation.category,
-          updatedAt: new Date('2026-09-05T08:00:01.000Z'),
-        }),
       },
     };
     const prisma = {
       conversation: { findUnique: jest.fn().mockResolvedValue(conversation) },
-      $transaction: jest.fn(
+      transact: jest.fn(
         (callback: (client: typeof transactionClient) => unknown) =>
           callback(transactionClient),
       ),
@@ -80,7 +75,7 @@ describe('MessagesService', () => {
       { id: 'student-1', role: UserRole.STUDENT },
     );
 
-    expect(fixture.transactionClient.conversation.update).toHaveBeenCalledWith(
+    expect(fixture.transactionClient.conversation.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ status: ConversationStatus.UNANSWERED }),
       }),
@@ -102,11 +97,6 @@ describe('MessagesService', () => {
       senderId: 'staff-1',
       senderType: SenderType.STAFF,
     });
-    fixture.transactionClient.conversation.update.mockResolvedValue({
-      status: ConversationStatus.ANSWERED,
-      category: conversation.category,
-      updatedAt: new Date('2026-09-05T08:00:01.000Z'),
-    });
 
     await fixture.service.addMessage(
       conversation.id,
@@ -114,7 +104,7 @@ describe('MessagesService', () => {
       { id: 'staff-1', role: UserRole.STAFF, staffRoleId: 'psychologist' },
     );
 
-    expect(fixture.transactionClient.conversation.update).toHaveBeenCalledWith(
+    expect(fixture.transactionClient.conversation.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ status: ConversationStatus.ANSWERED }),
       }),

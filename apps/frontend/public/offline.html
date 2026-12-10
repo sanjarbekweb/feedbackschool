@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Internet yo‘q · Maktab yordam xizmati</title>
+<!-- Served by the service worker with no network: no scripts or files from the app, so it always works. -->
+<style>
+  :root { --bg:#F5F7FB; --fg:#14213D; --fg2:#34415E; --soft:#EDF1F8; --accent:#2645C7; --on:#fff; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0D1424; --fg:#EEF2FB; --fg2:#C8D0E2; --soft:#1C2740; --accent:#7C93F5; --on:#0D1424; } }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100dvh; display:grid; place-items:center; padding:24px; background:var(--bg); color:var(--fg);
+         font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; text-align:center; -webkit-tap-highlight-color:transparent; }
+  main { max-width:22rem; }
+  .icon { width:64px; height:64px; margin:0 auto; display:grid; place-items:center; border-radius:16px; background:var(--soft); color:var(--fg2); }
+  h1 { margin:24px 0 0; font-size:1.75rem; line-height:1.2; }
+  p { margin:12px 0 0; font-size:1.125rem; line-height:1.55; color:var(--fg2); }
+  button { margin-top:32px; width:100%; height:48px; border:0; border-radius:12px; background:var(--accent); color:var(--on);
+           font-family:inherit; font-size:1rem; font-weight:600; cursor:pointer; }
+  button:active { transform:scale(.98); }
+</style>
+</head>
+<body>
+<main>
+  <div class="icon" aria-hidden="true">
+    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/><path d="M5 12.86a10 10 0 0 1 5.17-2.69"/><path d="M19 12.86a10 10 0 0 0-2-1.43"/><path d="M2 8.82a15 15 0 0 1 4.18-2.65"/><path d="M22 8.82a15 15 0 0 0-11.29-3.76"/><path d="m2 2 20 20"/></svg>
+  </div>
+  <h1>Internet yo‘q</h1>
+  <p>Telefoningiz internetga ulanmagan. Wi-Fi yoki mobil internetni yoqib, qayta urinib ko‘ring.</p>
+  <button type="button" onclick="location.reload()">Qayta urinish</button>
+</main>
+<script>window.addEventListener('online', function () { location.reload(); });</script>
+</body>
+</html>

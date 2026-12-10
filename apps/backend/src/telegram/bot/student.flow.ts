@@ -1,0 +1,259 @@
+import { Composer, Context, InlineKeyboard, Keyboard } from 'grammy';
+import { Logger } from '@nestjs/common';
+import { ConversationCategory, ConversationStatus, SenderType, UserRole } from '@psychology/types';
+import { ConversationsService } from '../../conversations/conversations.service';
+import { MessagesService } from '../../messages/messages.service';
+import { UsersService } from '../../users/users.service';
+import { BotSession, BotState } from '../types/session';
+import { BotKit, escapeHtml } from './kit';
+import { BTN, CATEGORY, COMMON, LEGACY_BTN, ROLE_ORDER, S, category, roleLabel, studentStatus, when } from './texts';
+
+const mainMenu = () =>
+  new Keyboard().text(BTN.write).row().text(BTN.myMessages).text(BTN.help).resized().persistent();
+const cancelOnly = () => new InlineKeyboard().text(BTN.cancel, 'student:cancel');
+
+/** Everything a student (or any not-yet-registered person) can do in the bot. */
+export class StudentFlow {
+  private readonly logger = new Logger(StudentFlow.name);
+
+  constructor(
+    private readonly kit: BotKit,
+    private readonly conversationsService: ConversationsService,
+    private readonly messagesService: MessagesService,
+    private readonly usersService: UsersService,
+  ) {}
+
+  register(c: Composer<Context>) {
+    const { kit } = this;
+    const home = async (ctx: Context) => {
+      kit.ack(ctx);
+      kit.reset(ctx.from!.id);
+      await kit.render(ctx, S.welcome, mainMenu(), { forceNew: true });
+    };
+
+    c.command('start', home);
+    c.command('help', (ctx) => this.help(ctx));
+    c.hears([BTN.cancel, LEGACY_BTN.cancel], home);
+    c.hears([BTN.write, LEGACY_BTN.write], (ctx) => this.sendRecipients(ctx));
+    c.hears([BTN.myMessages, LEGACY_BTN.myMessages], (ctx) => this.sendList(ctx, 1));
+    c.hears(BTN.help, (ctx) => this.help(ctx));
+
+    const button = (t: string | RegExp, h: Parameters<BotKit['button']>[2]) => kit.button(c, t, h);
+    button('student:noop', async () => {});
+    c.callbackQuery(['student:home', 'student:cancel'], home);
+    button('student:action:compose', (ctx) => this.sendRecipients(ctx));
+    button('student:list', (ctx) => this.sendList(ctx, 1));
+    button(/^student:page:(\d+)$/, (ctx, m) => this.sendList(ctx, +m[1] || 1));
+    button(/^student:case:(.+)$/, (ctx, m) => this.sendChat(ctx, m[1]));
+    button(/^student:history:([^:]+):(\d+)$/, (ctx, m) => this.sendChat(ctx, m[1], Math.max(1, +m[2])));
+    button(/^student:reply:(.+)$/, (ctx, m) => this.startFollowup(ctx, m[1]));
+
+    c.callbackQuery(/^recipient:(.+)$/, (ctx) => this.chooseRecipient(ctx, ctx.match[1]!));
+    c.callbackQuery(/^cat:(.+)$/, (ctx) => this.chooseCategory(ctx, ctx.match[1] as ConversationCategory));
+
+    // Buttons from older bot versions or staff screens: just acknowledge.
+    c.on('callback_query:data', (ctx) => kit.ack(ctx));
+
+    c.on('message', async (ctx) => {
+      const session = kit.session(ctx.from.id);
+      const composing =
+        session.state === BotState.AWAITING_INITIAL_MESSAGE || session.state === BotState.AWAITING_FOLLOWUP_MESSAGE;
+      if (!composing) {
+        await kit.render(ctx, S.idleHint, mainMenu(), { forceNew: true });
+        return;
+      }
+      const text = await BotKit.readText(ctx, COMMON);
+      if (!text) return;
+      if (session.state === BotState.AWAITING_INITIAL_MESSAGE) await this.createConversation(ctx, session, text);
+      else await this.sendFollowup(ctx, session, text);
+    });
+  }
+
+  // ─── Helpers ────────────────────────────────────────────────────────────────
+
+  private student(ctx: Context) {
+    return this.usersService.getOrCreateStudent(String(ctx.from!.id));
+  }
+
+  /** Recipient label such as "🧠 Psixolog", from the cached role list. */
+  private async recipient(roleId?: string) {
+    if (!roleId) return roleLabel('psychologist', 'Psixolog');
+    const roles = await this.usersService.listRoles();
+    return roleLabel(roleId, roles.find((r) => r.id === roleId)?.name);
+  }
+
+  /** Loads a conversation only if it belongs to this student; otherwise shows the same "not found". */
+  private async ownConversation(ctx: Context, conversationId: string) {
+    const [user, conv] = await Promise.all([
+      this.student(ctx),
+      this.kit.orNotFound(ctx, S.notFound, () => this.conversationsService.findOne(conversationId)),
+    ]);
+    if (!conv) return null;
+    if (conv.studentId !== user.id) {
+      await ctx.reply(S.notFound, { parse_mode: 'HTML' });
+      return null;
+    }
+    return conv;
+  }
+
+  // ─── Screens ────────────────────────────────────────────────────────────────
+
+  private async help(ctx: Context) {
+    await this.kit.render(ctx, S.help, mainMenu(), { forceNew: true });
+  }
+
+  private async sendRecipients(ctx: Context) {
+    if (!ctx.from) return;
+    this.kit.reset(ctx.from.id);
+    const roles = await this.usersService.listRoles(true);
+    if (!roles.length) {
+      await this.kit.render(ctx, S.noRecipients, mainMenu(), { forceNew: true });
+      return;
+    }
+    const rank = (id: string) => (ROLE_ORDER.includes(id) ? ROLE_ORDER.indexOf(id) : ROLE_ORDER.length);
+    const kb = new InlineKeyboard();
+    for (const role of [...roles].sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name))) {
+      kb.text(roleLabel(role.id, role.name), `recipient:${role.id}`).row();
+    }
+    await this.kit.render(ctx, S.chooseRecipient, kb.text(BTN.cancel, 'student:cancel'));
+  }
+
+  private async chooseRecipient(ctx: Context, roleId: string) {
+    const roles = await this.usersService.listRoles(true);
+    const role = roles.find((r) => r.id === roleId);
+    if (!role) return this.kit.ack(ctx, S.recipientGone, true);
+    this.kit.ack(ctx);
+    this.kit.patch(ctx.from!.id, { state: BotState.AWAITING_CATEGORY, recipientRoleId: roleId });
+    const kb = new InlineKeyboard();
+    for (const [key, label] of Object.entries(CATEGORY)) kb.text(label, `cat:${key}`).row();
+    kb.text(BTN.back, 'student:action:compose').text(BTN.cancel, 'student:cancel');
+    await this.kit.render(ctx, S.chooseCategory(roleLabel(role.id, role.name)), kb);
+  }
+
+  private async chooseCategory(ctx: Context, cat: ConversationCategory) {
+    const session = this.kit.session(ctx.from!.id);
+    if (!(cat in CATEGORY) || !session.recipientRoleId) return this.kit.ack(ctx, S.pickRecipientFirst, true);
+    this.kit.ack(ctx);
+    const to = await this.recipient(session.recipientRoleId);
+    this.kit.patch(ctx.from!.id, { state: BotState.AWAITING_INITIAL_MESSAGE, selectedCategory: cat, activeLabel: to });
+    await this.kit.render(ctx, S.writeMessage(to, category(cat)), cancelOnly());
+  }
+
+  private async sendList(ctx: Context, page: number) {
+    if (!ctx.from) return;
+    this.kit.reset(ctx.from.id);
+    const user = await this.student(ctx);
+    const [result, roles] = await Promise.all([
+      this.conversationsService.findAll({ page, limit: 6 }, { id: user.id, role: UserRole.STUDENT, telegramId: user.telegramId }),
+      this.usersService.listRoles(),
+    ]);
+
+    if (result.meta.total === 0) {
+      await this.kit.render(ctx, S.emptyList, new InlineKeyboard().text(BTN.write, 'student:action:compose'));
+      return;
+    }
+
+    const kb = new InlineKeyboard();
+    for (const c of result.data) {
+      const roleId = c.recipientRoleId;
+      const to = roleId ? roleLabel(roleId, roles.find((r) => r.id === roleId)?.name) : '';
+      const label = category(c.category).replace(/^\S+\s/, ''); // topic without its emoji
+      kb.text(`${studentStatus(c.status).icon} ${to} — ${label}`, `student:case:${c.id}`).row();
+    }
+    BotKit.pagerRow(kb, 'student', 'student:page', result.meta.page, result.meta.totalPages);
+    await this.kit.render(ctx, S.list(result.meta.total), kb.text(BTN.write, 'student:action:compose'));
+  }
+
+  private async sendChat(ctx: Context, conversationId: string, page = 1) {
+    if (!ctx.from) return;
+    const conv = await this.ownConversation(ctx, conversationId);
+    if (!conv) return;
+    const [history, to] = await Promise.all([
+      this.messagesService.getMessages(conv.id, page, 6),
+      this.recipient(conv.recipientRoleId),
+    ]);
+
+    let text = S.chatHeader(to, category(conv.category), studentStatus(conv.status));
+    for (const msg of history.data) {
+      const who = msg.senderType === SenderType.STUDENT ? S.you : `<b>${to}</b>`;
+      text += `\n${who} · <i>${when(msg.createdAt)}</i>\n${escapeHtml(msg.content)}\n`;
+    }
+    if (conv.status === ConversationStatus.CLOSED) text += `\n${S.closed}`;
+
+    const kb = BotKit.historyRow(new InlineKeyboard(), 'student', conv.id, history.meta.page, history.meta.totalPages);
+    if (conv.status !== ConversationStatus.CLOSED) kb.text(BTN.writeMore, `student:reply:${conv.id}`).row();
+    await this.kit.render(ctx, text, kb.text(BTN.toMyMessages, 'student:list'));
+  }
+
+  private async startFollowup(ctx: Context, conversationId: string) {
+    if (!ctx.from) return;
+    const conv = await this.ownConversation(ctx, conversationId);
+    if (!conv) return;
+    if (conv.status === ConversationStatus.CLOSED) {
+      await this.kit.render(ctx, S.closed, mainMenu(), { forceNew: true });
+      return;
+    }
+    const to = await this.recipient(conv.recipientRoleId);
+    this.kit.patch(ctx.from.id, {
+      state: BotState.AWAITING_FOLLOWUP_MESSAGE,
+      activeConversationId: conv.id,
+      activeCaseId: conv.caseId,
+      activeLabel: to,
+    });
+    await this.kit.render(ctx, S.writeFollowup(to), cancelOnly());
+  }
+
+  // ─── Sending ────────────────────────────────────────────────────────────────
+
+  /** Persist and confirm in parallel: the student sees ✅ immediately. */
+  private async deliver(ctx: Context, save: () => Promise<unknown>, confirmation: string) {
+    const saving = save().catch((error) => {
+      this.logger.error('Student message was not saved.', error instanceof Error ? error.stack : error);
+      return ctx.reply(S.sendFailed, { reply_markup: mainMenu() }).catch(() => {});
+    });
+    await this.kit.render(ctx, confirmation, mainMenu(), { forceNew: true });
+    await saving;
+  }
+
+  async createConversation(ctx: Context, session: BotSession, initialMessage: string) {
+    if (!ctx.from) return;
+    const { selectedCategory, recipientRoleId, activeLabel } = session;
+    const updateId = ctx.update?.update_id;
+    this.kit.reset(ctx.from.id);
+    await this.deliver(
+      ctx,
+      () =>
+        this.conversationsService.createConversation(
+          {
+            studentTelegramId: String(ctx.from!.id),
+            recipientRoleId,
+            category: selectedCategory || ConversationCategory.GENERAL,
+            initialMessage,
+          },
+          undefined,
+          updateId === undefined ? undefined : `bot:${updateId}`,
+        ),
+      S.sent(activeLabel ?? (await this.recipient(recipientRoleId))),
+    );
+  }
+
+  async sendFollowup(ctx: Context, session: BotSession, content: string) {
+    if (!ctx.from || !session.activeConversationId) return;
+    const { activeConversationId, activeLabel } = session;
+    const updateId = ctx.update?.update_id;
+    this.kit.reset(ctx.from.id);
+    await this.deliver(
+      ctx,
+      async () => {
+        const user = await this.student(ctx);
+        return this.messagesService.addMessage(
+          activeConversationId,
+          { content },
+          { id: user.id, role: UserRole.STUDENT, telegramId: user.telegramId },
+          updateId === undefined ? undefined : `bot:${updateId}`,
+        );
+      },
+      S.followupSent(activeLabel ?? '🧑‍🏫 Xodim'),
+    );
+  }
+}

@@ -3,6 +3,9 @@ name: telegram-workflow
 description: Defines the student and staff Telegram bot flows, keyboards, pagination, and notification conventions for the psychology support system.
 ---
 
+> **Superseded (2026-12-03):** there is now ONE bot for students and staff. The current flows, copy and rules are in `context/02-architecture.md`, `context/03-design-system.md` and `apps/backend/src/telegram/bot/texts.ts`. Where this file disagrees, those win.
+
+
 # Telegram Workflow
 
 ## Student bot

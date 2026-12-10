@@ -1,0 +1,229 @@
+/**
+ * Every user-facing string of the Telegram bot lives here (see context/03-design-system.md → Bot UX writing).
+ * Rules: plain Uzbek Latin, "Siz" form, one instruction per screen (placed last), role names instead of "xodim".
+ * All dynamic user text passed into these helpers must already be HTML-escaped.
+ */
+import { ConversationCategory, ConversationStatus } from '@psychology/types';
+
+const ROLE_EMOJI: Record<string, string> = {
+  principal: '🎓',
+  psychologist: '🧠',
+  counselor: '💬',
+  mmibdo: '📚',
+  otibdo: '👥',
+};
+/** Display order of recipients in the "Kimga yozasiz?" list. */
+export const ROLE_ORDER = ['principal', 'psychologist', 'counselor', 'mmibdo', 'otibdo'];
+
+export const roleLabel = (roleId: string, name?: string) => `${ROLE_EMOJI[roleId] ?? '👤'} ${name ?? roleId}`;
+
+export const CATEGORY: Record<string, string> = {
+  [ConversationCategory.GENERAL]: '💬 Umumiy savol',
+  [ConversationCategory.ACADEMIC]: '📚 O‘qish va darslar',
+  [ConversationCategory.PERSONAL]: '💙 Shaxsiy masala',
+  [ConversationCategory.SOCIAL]: '👥 Do‘stlar va munosabatlar',
+  [ConversationCategory.URGENT]: '🚨 Shoshilinch yordam',
+};
+export const category = (key: string) => CATEGORY[key] ?? key;
+
+/** Status as the STUDENT reads it. */
+const STUDENT_STATUS: Record<string, { icon: string; text: string }> = {
+  [ConversationStatus.UNANSWERED]: { icon: '⏳', text: 'Javob kutilmoqda' },
+  [ConversationStatus.IN_PROGRESS]: { icon: '👀', text: 'Ko‘rib chiqilmoqda' },
+  [ConversationStatus.ANSWERED]: { icon: '✅', text: 'Javob keldi' },
+  [ConversationStatus.CLOSED]: { icon: '🔒', text: 'Yakunlangan' },
+};
+/** Status as STAFF read it. */
+const STAFF_STATUS: Record<string, { icon: string; text: string }> = {
+  [ConversationStatus.UNANSWERED]: { icon: '⏳', text: 'Javobingizni kutmoqda' },
+  [ConversationStatus.IN_PROGRESS]: { icon: '👀', text: 'Ko‘rib chiqilmoqda' },
+  [ConversationStatus.ANSWERED]: { icon: '✅', text: 'Javob berilgan' },
+  [ConversationStatus.CLOSED]: { icon: '🔒', text: 'Yopilgan' },
+};
+export const studentStatus = (s: string) => STUDENT_STATUS[s] ?? { icon: '•', text: s };
+export const staffStatus = (s: string) => STAFF_STATUS[s] ?? { icon: '•', text: s };
+
+export const ago = (date: Date | string) => {
+  const minutes = Math.max(0, Math.floor((Date.now() - new Date(date).getTime()) / 60000));
+  if (minutes < 1) return 'hozirgina';
+  if (minutes < 60) return `${minutes} daqiqa oldin`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)} soat oldin`;
+  return `${Math.floor(minutes / 1440)} kun oldin`;
+};
+
+const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentyabr', 'oktabr', 'noyabr', 'dekabr'];
+const parts = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Tashkent', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+});
+/** "3-dekabr, 14:05" (Tashkent time). ICU's Uzbek month data is unreliable, so names are spelled out. */
+export const when = (value: Date | string) => {
+  const p = Object.fromEntries(parts.formatToParts(new Date(value)).map((x) => [x.type, x.value]));
+  return `${Number(p.day)}-${MONTHS[Number(p.month) - 1]}, ${p.hour === '24' ? '00' : p.hour}:${p.minute}`;
+};
+
+/** Shortens a quoted message to one readable preview. */
+export const preview = (text: string, max = 180) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
+
+// ─── Buttons ──────────────────────────────────────────────────────────────────
+
+export const BTN = {
+  // Student reply keyboard
+  write: '✍️ Yangi xabar',
+  myMessages: '📬 Xabarlarim',
+  help: 'ℹ️ Yordam',
+  // Staff reply keyboard
+  waiting: '⏳ Javob kutayotganlar',
+  all: '📥 Barcha murojaatlar',
+  answered: '✅ Javob berilganlar',
+  // Inline
+  cancel: '✖️ Bekor qilish',
+  back: '⬅️ Orqaga',
+  home: '🏠 Bosh menyu',
+  reply: '✍️ Javob yozish',
+  writeMore: '✍️ Yana yozish',
+  fullChat: '📜 Butun suhbat',
+  open: '👁 Ochish',
+  markAnswered: '✅ Javob berildi',
+  close: '🔒 Yopish',
+  older: '⬆️ Avvalgi xabarlar',
+  newer: 'Keyingi xabarlar ⬇️',
+  nextCase: '⏭ Keyingi murojaat',
+  toList: '📋 Ro‘yxatga',
+  toMyMessages: '📬 Xabarlarimga',
+};
+
+/** Reply-keyboard labels from earlier bot versions, still on some users' screens. */
+export const LEGACY_BTN = {
+  write: '📝 Xabar yozish',
+  myMessages: '📨 Mening xabarlarim',
+  cancel: '❌ Bekor qilish',
+  waiting: '⏳ Javob kutilmoqda',
+  all: '📥 Barcha murojaatlar',
+  answered: '✅ Javob berilganlar',
+};
+
+// ─── Student screens ──────────────────────────────────────────────────────────
+
+export const S = {
+  welcome:
+    'Assalomu alaykum! 👋\n\n' +
+    'Bu — maktabimizning <b>maxfiy yordam boti</b>.\n' +
+    'Bu yerda direktor, psixolog va boshqa mas’ul xodimlarga yozishingiz mumkin.\n\n' +
+    '🔒 Ismingiz va profilingiz hech kimga ko‘rsatilmaydi.\n\n' +
+    'Yozish uchun <b>✍️ Yangi xabar</b> tugmasini bosing 👇',
+
+  help:
+    'ℹ️ <b>Bot qanday ishlaydi</b>\n\n' +
+    '1. <b>✍️ Yangi xabar</b> — kimga yozishni va mavzuni tanlaysiz, keyin xabaringizni yozasiz.\n' +
+    '2. Javob kelganda bot sizga darhol yuboradi. Javob matni shu yerda ko‘rinadi.\n' +
+    '3. <b>📬 Xabarlarim</b> — barcha yozishmalaringiz va javoblar.\n\n' +
+    '🔒 Xodimlar ismingizni ko‘rmaydi. Ular faqat murojaat raqamini ko‘radi.\n' +
+    '🚨 Hayotingiz xavf ostida bo‘lsa, darhol <b>112</b> ga qo‘ng‘iroq qiling yoki yaqin kattalarga ayting.',
+
+  idleHint: 'Xabar yozish uchun <b>✍️ Yangi xabar</b> tugmasini bosing 👇',
+
+  chooseRecipient: '<b>1/3 · Kimga yozasiz?</b>\n\nXabaringizni faqat siz tanlagan xodim o‘qiydi 👇',
+  noRecipients: 'Hozircha xabar qabul qiladigan xodim yo‘q. Birozdan keyin qayta urinib ko‘ring.',
+  recipientGone: 'Bu xodim hozir xabar qabul qilmayapti. Boshqasini tanlang.',
+
+  chooseCategory: (to: string) => `<b>2/3 · Mavzu nima haqida?</b>\n\nKimga: <b>${to}</b>\n\nMavzuni tanlang 👇`,
+  pickRecipientFirst: 'Avval kimga yozishni tanlang.',
+
+  writeMessage: (to: string, topic: string) =>
+    `<b>3/3 · Xabaringizni yozing</b> ✍️\n\n` +
+    `Kimga: <b>${to}</b>\nMavzu: <b>${topic}</b>\n\n` +
+    'Bemalol yozing — hammasi maxfiy. Fikringizni bitta xabarda yozib yuboring.',
+
+  sent: (to: string) =>
+    `✅ <b>Xabaringiz yuborildi!</b>\n\n` +
+    `Kimga: ${to}\n\n` +
+    'Javob kelishi bilan shu yerda ko‘rasiz. Barcha yozishmalar — <b>📬 Xabarlarim</b> bo‘limida.',
+  followupSent: (to: string) => `✅ <b>Yuborildi!</b> ${to} javob berishi bilan sizga xabar beramiz.`,
+  sendFailed: '⚠️ Xabaringiz yuborilmadi — internet yoki serverda uzilish bo‘ldi. Iltimos, qayta yuboring.',
+
+  writeFollowup: (to: string) =>
+    `✍️ <b>${to}</b>ga yozing\n\nXabaringizni bitta xabarda yuboring.`,
+
+  emptyList: '📬 Hali xabar yozmagansiz.\n\nBirinchi xabaringizni yozish uchun quyidagi tugmani bosing 👇',
+  list: (total: number) =>
+    `📬 <b>Xabarlarim</b> (${total} ta)\n\n` +
+    '✅ javob keldi · ⏳ javob kutilmoqda · 🔒 yakunlangan\n\n' +
+    'Ko‘rish uchun tanlang 👇',
+
+  chatHeader: (to: string, topic: string, status: { icon: string; text: string }) =>
+    `📜 <b>${to} bilan suhbat</b>\n${topic}\n${status.icon} ${status.text}\n`,
+  you: '🙋 <b>Siz</b>',
+  closed: '🔒 Bu suhbat yakunlangan. Yangi savol bo‘lsa, <b>✍️ Yangi xabar</b> yozing.',
+
+  notFound: 'Bu murojaat topilmadi. <b>📬 Xabarlarim</b> bo‘limidan tanlang.',
+
+  /** Push notification: the reply itself, signed with the role. */
+  replyArrived: (from: string, replies: string[], topic: string) =>
+    `📩 <b>${from} javob berdi</b>\n\n` +
+    replies.map((r) => `<blockquote>${r}</blockquote>`).join('\n') +
+    `\n\n<i>Mavzu: ${topic}</i>`,
+  /** Variant used when reply text is kept out of notifications. */
+  replyArrivedHidden: (from: string, topic: string) =>
+    `📩 <b>${from} javob berdi</b>\n\nO‘qish uchun <b>${BTN.fullChat}</b> tugmasini bosing.\n\n<i>Mavzu: ${topic}</i>`,
+};
+
+// ─── Staff screens ────────────────────────────────────────────────────────────
+
+export const T = {
+  welcome: (name: string, role: string, waiting: number) =>
+    `Assalomu alaykum, <b>${name}</b>! 👋\n` +
+    `Siz <b>${role}</b> sifatida kirdingiz.\n\n` +
+    (waiting
+      ? `⏳ <b>${waiting} ta</b> o‘quvchi javobingizni kutmoqda.\n\nKo‘rish uchun <b>${BTN.waiting}</b> tugmasini bosing 👇`
+      : '🎉 Hozir javob kutayotgan murojaat yo‘q.\n\nYangi xabar kelsa, darhol shu yerga yuboraman.'),
+
+  listTitle: {
+    UNANSWERED: '⏳ <b>Javob kutayotganlar</b>',
+    ALL: '📥 <b>Barcha murojaatlar</b>',
+    ANSWERED: '✅ <b>Javob berilganlar</b>',
+  } as Record<string, string>,
+  listEmpty: {
+    UNANSWERED: '🎉 Barcha murojaatlarga javob berilgan. Rahmat!',
+    ALL: 'Hozircha murojaat yo‘q.',
+    ANSWERED: 'Hali javob berilgan murojaat yo‘q.',
+  } as Record<string, string>,
+  listRow: (caseId: string, topic: string, since: string, status: { icon: string }) =>
+    `${status.icon} <b>${caseId}</b> — ${topic}\n      <i>${since}</i>`,
+  listFooter: 'Ochish uchun murojaatni tanlang 👇',
+
+  caseHeader: (caseId: string, student: string, topic: string, status: { icon: string; text: string }) =>
+    `📌 <b>Murojaat ${caseId}</b>\n` +
+    `🧑‍🎓 O‘quvchi ${student}\n` +
+    `${topic}\n` +
+    `${status.icon} ${status.text}\n`,
+  student: '🧑‍🎓 <b>O‘quvchi</b>',
+  noMessages: '<i>Xabarlar yo‘q</i>',
+
+  writeReply: (caseId: string, last?: string) =>
+    `✍️ <b>${caseId}</b> ga javob yozing\n\n` +
+    (last ? `O‘quvchining oxirgi xabari:\n<blockquote>${last}</blockquote>\n\n` : '') +
+    'Javobingiz o‘quvchiga darhol yetkaziladi. Ismingiz emas, lavozimingiz ko‘rinadi.',
+  replySent: (caseId: string) => `✅ <b>Javob yuborildi.</b>\n${caseId} — o‘quvchi uni hozir ko‘radi.`,
+  replyFailed: '⚠️ Javobingiz yuborilmadi. Internetni tekshirib, qayta yuboring.',
+  caseClosed: '🔒 Bu murojaat yopilgan, javob yozib bo‘lmaydi.',
+  statusSaved: { ANSWERED: '✅ Javob berildi deb belgilandi', CLOSED: '🔒 Murojaat yopildi' } as Record<string, string>,
+  notFound: 'Murojaat topilmadi yoki u sizning lavozimingizga yuborilmagan.',
+
+  /** Push notification. Never contains the student's text (lock screens in staff rooms). */
+  newCase: (caseId: string, topic: string) =>
+    `🔔 <b>Yangi murojaat</b>\n\n📌 ${caseId}\n${topic}\n\nO‘quvchi javobingizni kutmoqda.`,
+  followup: (caseId: string, topic: string) =>
+    `💬 <b>O‘quvchi yana yozdi</b>\n\n📌 ${caseId}\n${topic}`,
+};
+
+// ─── Shared ───────────────────────────────────────────────────────────────────
+
+export const COMMON = {
+  textOnly: 'Hozircha faqat matnli xabar qabul qilinadi. Iltimos, yozib yuboring.',
+  tooLong: (len: number) => `Xabar juda uzun (${len} belgi). 4000 belgigacha qisqartirib, qayta yuboring.`,
+  myId: (id: number) =>
+    `🆔 Sizning Telegram ID raqamingiz: <code>${id}</code>\n\n` +
+    'Agar siz maktab xodimi bo‘lsangiz, shu raqamni administratorga yuboring. ' +
+    'U sizni tizimga qo‘shgach, /start ni bosing.',
+  inactive: 'Hisobingiz vaqtincha o‘chirilgan. Maktab administratoriga murojaat qiling.',
+};

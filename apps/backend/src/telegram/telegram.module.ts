@@ -4,7 +4,6 @@ import { TelegramController } from './telegram.controller';
 import { ConversationsModule } from '../conversations/conversations.module';
 import { MessagesModule } from '../messages/messages.module';
 import { UsersModule } from '../users/users.module';
-import { StatisticsModule } from '../statistics/statistics.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
@@ -12,7 +11,6 @@ import { NotificationsModule } from '../notifications/notifications.module';
     ConversationsModule,
     MessagesModule,
     UsersModule,
-    StatisticsModule,
     NotificationsModule,
   ],
   controllers: [TelegramController],

@@ -78,14 +78,10 @@ export class InMemoryCacheService {
     let count = 0;
     for (const tag of tags) {
       const keys = this.tagIndex.get(tag);
-      if (keys) {
-        for (const key of keys) {
-          if (this.store.delete(key)) {
-            count++;
-          }
-        }
-        this.tagIndex.delete(tag);
-      }
+      if (!keys) continue;
+      // delete() also unlinks the key from every other tag it belongs to.
+      for (const key of [...keys]) if (this.delete(key)) count++;
+      this.tagIndex.delete(tag);
     }
     return count;
   }

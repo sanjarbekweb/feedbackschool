@@ -4,6 +4,9 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 
 type Theme = 'light' | 'dark';
 
+/** Same values as --surface in globals.css. */
+const THEME_COLOR: Record<Theme, string> = { light: '#FFFFFF', dark: '#141D31' };
+
 interface ThemeContextType {
   theme: Theme;
   toggleTheme: () => void;
@@ -43,6 +46,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       root.classList.remove('dark');
       root.style.colorScheme = 'light';
     }
+    // Phone status bar / installed-app title bar follow the chosen theme, not only the system one.
+    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', THEME_COLOR[newTheme]));
   };
 
   const setTheme = (newTheme: Theme) => {

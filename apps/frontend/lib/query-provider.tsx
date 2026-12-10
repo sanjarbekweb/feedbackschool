@@ -10,13 +10,13 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
       new QueryClient({
         defaultOptions: {
           queries: {
-            staleTime: 120_000,
+            // SSE invalidates on every change, so data can stay fresh for a while.
+            staleTime: 60_000,
             gcTime: 30 * 60_000,
             refetchOnWindowFocus: false,
             refetchOnMount: false,
             refetchOnReconnect: true,
             retry: 1,
-            placeholderData: (previousData: any) => previousData,
           },
         },
       }),

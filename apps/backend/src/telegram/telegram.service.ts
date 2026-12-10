@@ -1,291 +1,160 @@
-import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Bot, Context, GrammyError, HttpError, InlineKeyboard, webhookCallback } from 'grammy';
+import { Bot, BotError, Context, GrammyError, HttpError, InlineKeyboard, webhookCallback } from 'grammy';
+import { autoRetry } from '@grammyjs/auto-retry';
+import { Request, Response } from 'express';
+import { UserRole } from '@psychology/types';
 import { ConversationsService } from '../conversations/conversations.service';
 import { MessagesService } from '../messages/messages.service';
 import { UsersService } from '../users/users.service';
-import { StatisticsService } from '../statistics/statistics.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { StudentBotController } from './student/student.bot';
-import { StaffBotController } from './staff/staff.bot';
-import { UserRole } from '@psychology/types';
-import { Request, Response } from 'express';
+import { SchoolBot } from './bot/school.bot';
 
-type ExpressWebhookHandler = (
-  request: Request,
-  response: Response,
-) => void | Promise<void>;
+type WebhookHandler = (request: Request, response: Response) => unknown;
+
+const IGNORED_400 = ['query is too old', 'message is not modified', 'message to edit not found'];
+/** Webhook paths that reach the bot. `student` is the pre-unification path of the same token. */
+export const BOT_WEBHOOK_PATHS = ['bot', 'student'];
 
 @Injectable()
 export class TelegramService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(TelegramService.name);
-
-  public studentBot?: Bot<Context>;
-  public staffBot?: Bot<Context>;
-  public studentController?: StudentBotController;
-  public staffController?: StaffBotController;
-
-  private studentWebhookHandler?: ExpressWebhookHandler;
-  private staffWebhookHandler?: ExpressWebhookHandler;
-  private isWebhookMode = false;
+  private bot?: Bot<Context>;
+  private webhook?: WebhookHandler;
+  private webhookMode = false;
 
   constructor(
-    private readonly configService: ConfigService,
+    private readonly config: ConfigService,
     private readonly conversationsService: ConversationsService,
     private readonly messagesService: MessagesService,
     private readonly usersService: UsersService,
-    private readonly statisticsService: StatisticsService,
     private readonly notificationsService: NotificationsService,
   ) {}
 
+  /** One token for everyone. Falls back to the old student-bot variable so existing envs keep working. */
+  private token() {
+    return (this.config.get<string>('BOT_TOKEN') || this.config.get<string>('STUDENT_BOT_TOKEN'))?.trim();
+  }
+
   async onModuleInit() {
-    const studentToken = this.configService.get<string>('STUDENT_BOT_TOKEN');
-    const staffToken = this.configService.get<string>('STAFF_BOT_TOKEN');
-    const mode = this.configService.get<string>('TELEGRAM_MODE') || 'polling';
-    const webhookUrl = this.configService.get<string>('TELEGRAM_WEBHOOK_URL');
-    const webhookSecret = this.configService.get<string>('TELEGRAM_WEBHOOK_SECRET');
-
-    this.isWebhookMode = mode.toLowerCase() === 'webhook';
-
-    if (this.isWebhookMode && (!webhookUrl || !webhookSecret)) {
-      throw new Error(
-        'Webhook mode requires TELEGRAM_WEBHOOK_URL and TELEGRAM_WEBHOOK_SECRET.',
-      );
+    const webhookUrl = this.config.get<string>('TELEGRAM_WEBHOOK_URL');
+    const secret = this.config.get<string>('TELEGRAM_WEBHOOK_SECRET');
+    this.webhookMode = (this.config.get<string>('TELEGRAM_MODE') || 'polling').toLowerCase() === 'webhook';
+    if (this.webhookMode && (!webhookUrl || !secret)) {
+      throw new Error('Webhook mode requires TELEGRAM_WEBHOOK_URL and TELEGRAM_WEBHOOK_SECRET.');
+    }
+    if (this.config.get<string>('STAFF_BOT_TOKEN')) {
+      this.logger.warn('STAFF_BOT_TOKEN is no longer used: staff and students share one bot (BOT_TOKEN).');
     }
 
-    // Synchronize only explicitly configured admin Telegram IDs. There is no
-    // built-in fallback identity: production authorization must fail closed.
-    const adminIds = (this.configService.get<string>('ADMIN_TELEGRAM_IDS') ?? '')
+    await this.syncAdmins();
+    await this.startBot();
+    if (this.bot) this.registerNotifiers();
+    else this.logger.warn('Notification delivery disabled: BOT_TOKEN is not configured.');
+  }
+
+  /** Only explicitly configured admin IDs; no built-in fallback identity. */
+  private async syncAdmins() {
+    const adminIds = (this.config.get<string>('ADMIN_TELEGRAM_IDS') ?? '')
       .split(',')
       .map((id) => id.trim())
       .filter((id) => /^\d+$/.test(id));
+    await Promise.all(
+      adminIds.map((id, i) =>
+        this.usersService
+          .ensureStaffUser(id, UserRole.ADMIN)
+          .catch(() => this.logger.warn(`Could not synchronize configured Telegram admin identity ${i + 1}.`)),
+      ),
+    );
+  }
 
-    for (const [index, adminId] of adminIds.entries()) {
+  private registerNotifiers() {
+    const send = async (chatId: string, text: string, keyboard: InlineKeyboard) => {
       try {
-        await this.usersService.ensureStaffUser(adminId, UserRole.ADMIN);
-        this.logger.log(`Configured Telegram admin identity ${index + 1} synchronized.`);
-      } catch {
-        this.logger.warn(`Could not synchronize configured Telegram admin identity ${index + 1}.`);
-      }
-    }
-
-    this.notificationsService.registerStaffGroupNotifier(async (text, telegramId, conversationId) => {
-      if (!this.staffBot || !telegramId) throw new Error('Xodim boti mavjud emas.');
-      try {
-        const keyboard = conversationId
-          ? new InlineKeyboard()
-              .text('💬 Javob berish', `staff:action:respond:${conversationId}`)
-              .text('👁 Ko‘rish', `staff:case:${conversationId}`)
-          : undefined;
-
-        await this.staffBot.api.sendMessage(telegramId, text, {
-          reply_markup: keyboard,
-        });
-      } catch (err: unknown) {
-        if (err instanceof GrammyError && err.error_code === 403) {
-          this.logger.warn(`Xodim Bot: Telegram foydalanuvchisi botni bloklagan (${telegramId})`);
-          return;
-        }
+        await this.bot!.api.sendMessage(chatId, text, { parse_mode: 'HTML', reply_markup: keyboard });
+      } catch (err) {
+        // A user who blocked the bot can never receive it: drop instead of retrying.
+        if (err instanceof GrammyError && err.error_code === 403) return;
         throw err;
       }
+    };
+
+    this.notificationsService.registerStaffNotifier((notice) => {
+      const { text, keyboard } = SchoolBot.staffNotice(notice);
+      return send(notice.telegramId, text, keyboard);
     });
-
-    // Wire notifications to student via Student Bot
-    this.notificationsService.registerStudentNotifier(
-      async (studentTelegramId: string, caseId: string, messageText: string, conversationId?: string) => {
-        if (this.studentBot) {
-          try {
-            const targetId = conversationId || caseId;
-            const keyboard = new InlineKeyboard().text('📨 Javobni ko‘rish', `student:case:${targetId}`);
-            await this.studentBot.api.sendMessage(studentTelegramId, messageText, {
-              parse_mode: 'Markdown',
-              reply_markup: keyboard,
-            });
-          } catch (err: unknown) {
-            if (err instanceof GrammyError && err.error_code === 403) {
-              this.logger.warn(`O‘quvchi Bot: Telegram foydalanuvchisi botni bloklagan (${studentTelegramId})`);
-              return;
-            }
-            throw err;
-          }
-        } else {
-          throw new Error('O‘quvchi boti mavjud emas.');
-        }
-      },
-    );
-
-    // Initialize Student Bot if token provided
-    if (studentToken && studentToken.trim() !== '') {
-      try {
-        this.studentBot = new Bot(studentToken);
-        this.studentBot.catch((err) => {
-          this.handleBotError('O‘quvchi Bot', err);
-        });
-        this.studentController = new StudentBotController(
-          this.studentBot,
-          this.conversationsService,
-          this.messagesService,
-          this.usersService,
-        );
-
-        if (this.isWebhookMode) {
-          this.studentWebhookHandler = webhookCallback(
-            this.studentBot,
-            'express',
-            webhookSecret ? { secretToken: webhookSecret } : undefined,
-          );
-
-          if (webhookUrl) {
-            const formattedWebhook = `${webhookUrl.replace(/\/$/, '')}/api/telegram/student`;
-            await this.studentBot.api.setWebhook(formattedWebhook, {
-              secret_token: webhookSecret,
-              allowed_updates: ['message', 'callback_query'],
-            });
-            this.logger.log(`O‘quvchi Bot webhook registered at: ${formattedWebhook}`);
-          } else {
-            this.logger.warn('TELEGRAM_MODE is webhook but TELEGRAM_WEBHOOK_URL is not set.');
-          }
-        } else {
-          this.studentBot
-            .start({
-              onStart: (info) => this.logger.log(`O‘quvchi Bot started via polling as @${info.username}`),
-            })
-            .catch((err) => {
-              this.logger.error(`Failed to start O‘quvchi Bot polling: ${err.message}`);
-            });
-        }
-      } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : 'Unknown error';
-        this.logger.error(`Error initializing O‘quvchi Bot: ${message}`);
-      }
-    } else {
-      this.logger.warn(
-        'STUDENT_BOT_TOKEN is not configured. O‘quvchi Telegram Bot is dormant.',
-      );
-    }
-
-    // Initialize Staff Bot if token provided
-    if (staffToken && staffToken.trim() !== '') {
-      try {
-        this.staffBot = new Bot(staffToken);
-        this.staffBot.catch((err) => {
-          this.handleBotError('Xodim Bot', err);
-        });
-        this.staffController = new StaffBotController(
-          this.staffBot,
-          this.conversationsService,
-          this.messagesService,
-          this.usersService,
-          this.statisticsService,
-        );
-
-        if (this.isWebhookMode) {
-          this.staffWebhookHandler = webhookCallback(
-            this.staffBot,
-            'express',
-            webhookSecret ? { secretToken: webhookSecret } : undefined,
-          );
-
-          if (webhookUrl) {
-            const formattedWebhook = `${webhookUrl.replace(/\/$/, '')}/api/telegram/staff`;
-            await this.staffBot.api.setWebhook(formattedWebhook, {
-              secret_token: webhookSecret,
-              allowed_updates: ['message', 'callback_query'],
-            });
-            this.logger.log(`Xodim Bot webhook registered at: ${formattedWebhook}`);
-          } else {
-            this.logger.warn('TELEGRAM_MODE is webhook but TELEGRAM_WEBHOOK_URL is not set.');
-          }
-        } else {
-          this.staffBot
-            .start({
-              onStart: (info) => this.logger.log(`Xodim Bot started via polling as @${info.username}`),
-            })
-            .catch((err) => {
-              this.logger.error(`Failed to start Xodim Bot polling: ${err.message}`);
-            });
-        }
-      } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : 'Unknown error';
-        this.logger.error(`Error initializing Xodim Bot: ${message}`);
-      }
-    } else {
-      this.logger.warn(
-        'STAFF_BOT_TOKEN is not configured. Xodim Telegram Bot is dormant.',
-      );
-    }
+    this.notificationsService.registerStudentNotifier((notice) => {
+      const { text, keyboard } = SchoolBot.studentNotice(notice);
+      return send(notice.telegramId, text, keyboard);
+    });
   }
 
-  handleStudentWebhook(request: Request, response: Response) {
-    if (this.studentWebhookHandler) {
-      return this.studentWebhookHandler(request, response);
-    }
-    return response.status(200).json({ ok: true, status: 'dormant_or_polling' });
-  }
-
-  handleStaffWebhook(request: Request, response: Response) {
-    if (this.staffWebhookHandler) {
-      return this.staffWebhookHandler(request, response);
-    }
-    return response.status(200).json({ ok: true, status: 'dormant_or_polling' });
-  }
-
-  private handleBotError(
-    botName: string,
-    err: { error?: unknown; ctx?: Context; message?: string; stack?: string },
-  ) {
-    const e = err.error ?? err;
-    const ctx = err.ctx;
-    const chatId = ctx?.chat?.id ?? ctx?.from?.id;
-
-    if (e instanceof GrammyError || (typeof e === 'object' && e !== null && 'error_code' in e)) {
-      const grammyErr = e as GrammyError;
-      const code = grammyErr.error_code;
-      const desc = grammyErr.description || '';
-
-      // 403 Forbidden: User blocked the bot or account deleted
-      if (code === 403) {
-        this.logger.warn(
-          `${botName}: Foydalanuvchi botni bloklagan yoki chat mavjud emas (chatId: ${chatId}): ${desc}`,
-        );
-        return;
-      }
-
-      // 400 Bad Request: Expired callback query, message unmodified, or message deleted
-      if (
-        code === 400 &&
-        (desc.includes('query is too old') ||
-          desc.includes('message is not modified') ||
-          desc.includes('message to edit not found'))
-      ) {
-        this.logger.debug?.(`${botName}: O‘tkazib yuborilgan so‘rov (${desc})`);
-        return;
-      }
-
-      this.logger.error(`${botName} Telegram API xatosi (${code}): ${desc}`);
+  private async startBot() {
+    const token = this.token();
+    if (!token) {
+      this.logger.warn('BOT_TOKEN is not configured; the bot is dormant.');
       return;
     }
 
-    if (e instanceof HttpError || (typeof e === 'object' && e !== null && 'status' in e)) {
-      this.logger.warn(`${botName} Telegram tarmoq xatosi: ${(e as Error).message}`);
-      return;
-    }
+    try {
+      const bot = new Bot<Context>(token);
+      // Transparently waits out Telegram 429 / 5xx instead of dropping the update.
+      bot.api.config.use(autoRetry({ maxRetryAttempts: 3, maxDelaySeconds: 10 }));
+      bot.catch((err) => this.handleBotError(err));
+      new SchoolBot(bot, this.conversationsService, this.messagesService, this.usersService);
+      this.bot = bot;
+      void this.setCommands(bot);
 
-    this.logger.error(`${botName} kutilmagan xato: ${err.message || String(err)}`, err.stack);
+      if (this.webhookMode) {
+        const secret = this.config.get<string>('TELEGRAM_WEBHOOK_SECRET')!;
+        // 'return' answers Telegram on slow handlers so it never re-sends the same update.
+        this.webhook = webhookCallback(bot, 'express', { secretToken: secret, onTimeout: 'return', timeoutMilliseconds: 9000 });
+        const url = `${this.config.get<string>('TELEGRAM_WEBHOOK_URL')!.replace(/\/$/, '')}/api/telegram/bot`;
+        await bot.api.setWebhook(url, { secret_token: secret, allowed_updates: ['message', 'callback_query'] });
+        this.logger.log(`bot webhook registered at ${url}`);
+      } else {
+        void bot
+          .start({
+            allowed_updates: ['message', 'callback_query'],
+            onStart: (info) => this.logger.log(`bot polling as @${info.username}`),
+          })
+          .catch((err) => this.logger.error(`bot polling failed: ${err.message}`));
+      }
+    } catch (error) {
+      this.logger.error(`Error initializing bot: ${error instanceof Error ? error.message : error}`);
+    }
+  }
+
+  /** The "/" menu in Telegram. Best effort: the bot works without it. */
+  private async setCommands(bot: Bot<Context>) {
+    await bot.api
+      .setMyCommands([
+        { command: 'start', description: 'Bosh menyu' },
+        { command: 'help', description: 'Bot qanday ishlaydi' },
+        { command: 'id', description: 'Telegram ID raqamim (xodimlar uchun)' },
+      ])
+      .catch(() => {});
+  }
+
+  handleWebhook(path: string, request: Request, response: Response) {
+    if (this.webhook && BOT_WEBHOOK_PATHS.includes(path)) return this.webhook(request, response);
+    // Retired paths (e.g. the old staff bot) and dormant/polling mode: acknowledge so Telegram stops retrying.
+    return response.status(200).json({ ok: true, status: 'dormant_or_polling' });
+  }
+
+  private handleBotError(err: BotError<Context>) {
+    const e = err.error;
+    if (e instanceof GrammyError) {
+      if (e.error_code === 403) return this.logger.warn('bot: user blocked the bot.');
+      if (e.error_code === 400 && IGNORED_400.some((d) => e.description.includes(d))) return;
+      return this.logger.error(`bot Telegram API error (${e.error_code}): ${e.description}`);
+    }
+    if (e instanceof HttpError) return this.logger.warn(`bot network error: ${e.message}`);
+    this.logger.error(`bot unexpected error: ${err.message}`, err.stack);
   }
 
   async onModuleDestroy() {
-    if (!this.isWebhookMode) {
-      if (this.studentBot) {
-        await this.studentBot.stop();
-        this.logger.log('O‘quvchi Bot stopped.');
-      }
-      if (this.staffBot) {
-        await this.staffBot.stop();
-        this.logger.log('Xodim Bot stopped.');
-      }
-    } else {
-      this.logger.log('Telegram webhook mode shutting down gracefully.');
-    }
+    if (this.webhookMode || !this.bot) return;
+    await this.bot.stop();
   }
 }

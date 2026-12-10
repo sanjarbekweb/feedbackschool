@@ -1,0 +1,30 @@
+# 06 · Rules (non-negotiable)
+
+Break one of these only with the owner's written OK, recorded in `01-plan-and-progress.md`.
+
+## Product
+1. **One bot.** Never re-introduce a separate staff bot. New staff features go into `StaffFlow`.
+2. **Students stay anonymous to staff.** Staff see `studentIdentifier` (e.g. `S-1a2b3c4d`), never Telegram name, username or phone.
+3. **A student only ever sees their own conversations.** Any other ID gets the same "not found" reply as a missing one (no enumeration).
+4. **A staff member only sees conversations sent to their role.** Admins see all.
+5. Staff notifications contain the case number and topic only, never the student's message text (lock screens are visible to others in a staff room).
+6. Student notifications may contain the staff reply text (owner decision, 2026-12-03). It goes only to that student's private chat.
+
+## Security and privacy
+7. Never log message content, Telegram update bodies, cookies, tokens or request bodies. Audit log metadata never contains content.
+8. Never commit `.env`, tokens, or database URLs. Never paste them into chat, issues or external services.
+9. All user text is HTML-escaped before it is sent with `parse_mode: HTML`.
+10. Webhooks require `TELEGRAM_WEBHOOK_SECRET`; the endpoint ignores requests without it.
+10a. The service worker (`apps/frontend/public/sw.js`) never intercepts or caches API requests or chat pages: student text must not be stored on a staff phone.
+
+## Operations
+11. ~~Railway is frozen~~ Lifted 2026-12-10: the owner paid for the Railway plan. Deploys follow the Phase 7 checklist; production env values are set by the owner or read from Railway, never pasted into chat.
+12. Do not run the bot in polling mode against the **real** token or touch the **real** database without the owner's explicit OK. That token and DB are live for real students.
+13. Migrations are additive and backward compatible (old code must still run against the new schema during deploy).
+14. Destructive data operations (deletes, wipes) need the owner's explicit OK each time.
+
+## Process
+15. Read `01-plan-and-progress.md` before starting. Work on the current phase only.
+16. Keep the six context files true: if code changes what they describe, update them in the same change.
+17. Run the full check list in `04-code-standards.md` before calling anything done; report failures honestly.
+18. Ask the owner when a choice is theirs (money, privacy trade-offs, real users, deleting things). Otherwise choose the conventional option and write down why.

@@ -24,10 +24,10 @@ export class StatisticsService {
       return cached;
     }
 
-    const [[row], totalStudents, categoryRows, dutyStaff] = await Promise.all([
+    const [[row], totalStudents, categoryRows, dutyRole] = await Promise.all([
       this.prisma.$queryRaw<DashboardStatistics[]>`
         WITH scoped AS (
-          SELECT * FROM conversations WHERE (${admin} OR "recipientRoleId" = ${roleId})
+          SELECT id, status, "lastMessageAt" FROM conversations WHERE (${admin} OR "recipientRoleId" = ${roleId})
         ), responses AS (
           SELECT m."conversationId",
             MIN(m."createdAt") FILTER (WHERE m."senderType" = 'STUDENT') AS student_at,
@@ -56,16 +56,7 @@ export class StatisticsService {
         WHERE (${admin} OR "recipientRoleId" = ${roleId})
         GROUP BY category
       `,
-      this.prisma.staffRole.findFirst({
-        where: { isActive: true },
-        include: {
-          users: {
-            where: { isActive: true },
-            select: { displayName: true },
-            take: 1,
-          },
-        },
-      }),
+      this.resolveDutyRole(actor),
     ]);
 
     if (!row) throw new Error('Statistika hisoblanmadi.');
@@ -83,20 +74,6 @@ export class StatisticsService {
       }
     }
 
-    let dutyRole = 'Psixolog';
-    if (actor?.staffRoleId) {
-      const activeRole = await this.prisma.staffRole.findUnique({
-        where: { id: actor.staffRoleId },
-      });
-      if (activeRole) {
-        dutyRole = actor.displayName ? `${activeRole.name} (${actor.displayName})` : activeRole.name;
-      }
-    } else if (dutyStaff) {
-      dutyRole = dutyStaff.users[0]?.displayName
-        ? `${dutyStaff.name} (${dutyStaff.users[0].displayName})`
-        : dutyStaff.name;
-    }
-
     const result: DashboardStatistics = {
       ...row,
       totalStudents,
@@ -107,6 +84,17 @@ export class StatisticsService {
     this.cache.set(cacheKey, result, 60, ['statistics']);
 
     return result;
+  }
+
+  /** Label shown on the dashboard as "today's duty": the viewer's own role, else the first active role. */
+  private async resolveDutyRole(actor?: CurrentUser): Promise<string> {
+    const role = await this.prisma.staffRole.findFirst({
+      where: actor?.staffRoleId ? { id: actor.staffRoleId } : { isActive: true },
+      select: { name: true, users: actor?.staffRoleId ? false : { where: { isActive: true }, select: { displayName: true }, take: 1 } },
+    });
+    if (!role) return 'Psixolog';
+    const person = actor?.staffRoleId ? actor.displayName : role.users?.[0]?.displayName;
+    return person && person !== role.name ? `${role.name} (${person})` : role.name;
   }
 }
 

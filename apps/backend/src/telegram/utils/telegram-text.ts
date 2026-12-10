@@ -15,10 +15,13 @@ export function splitTelegramText(
 
   while (remaining.length > limit) {
     const preferredBoundary = remaining.lastIndexOf('\n', limit);
-    const boundary =
+    let boundary =
       preferredBoundary >= Math.floor(limit / 2)
         ? preferredBoundary + 1
         : limit;
+    // Never cut an HTML entity such as &amp; in half.
+    const amp = remaining.lastIndexOf('&', boundary - 1);
+    if (amp > remaining.lastIndexOf(';', boundary - 1) && boundary - amp < 8) boundary = amp;
     chunks.push(remaining.slice(0, boundary));
     remaining = remaining.slice(boundary);
   }

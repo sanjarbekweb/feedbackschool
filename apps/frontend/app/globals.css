@@ -2,80 +2,115 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * "Daftar" design tokens: exercise-book paper, fountain-pen ink, highlighter yellow.
+ * See context/03-design-system.md. Every text/background pair meets WCAG AA in both themes.
+ */
 :root {
-  --bg-base: #F8FAFC;
-  --bg-surface: #FFFFFF;
-  --text-primary: #0F172A;
-  --text-muted: #64748B;
-  --border-default: #E2E8F0;
-  --accent-primary: #2563EB;
-  --accent-primary-dark: #1D4ED8;
-  --accent-soft: #EFF6FF;
-  --accent-secondary: #93C5FD;
-  --state-success: #16A34A;
-  --state-warning: #F59E0B;
-  --state-error: #DC2626;
-  --radius: 1rem;
+  --bg: 245 247 251;          /* paper */
+  --surface: 255 255 255;
+  --surface-2: 237 241 248;
+  --border: 223 228 238;
+  --border-strong: 196 205 222;
+  --fg: 20 33 61;             /* ink */
+  --fg-2: 52 65 94;
+  --muted: 92 104 132;
+  --accent: 38 69 199;        /* fountain-pen blue */
+  --accent-hover: 29 55 168;
+  --accent-fg: 30 52 150;
+  --accent-soft: 233 238 253;
+  --on-accent: 255 255 255;
+  --highlight: 255 216 77;    /* highlighter */
+  --on-highlight: 20 33 61;
+  --success: 31 122 77;
+  --success-soft: 229 244 236;
+  --warning: 138 90 0;
+  --warning-soft: 255 244 204;
+  --danger: 180 35 63;
+  --danger-soft: 253 236 239;
+  --grid: 38 69 199;
+  color-scheme: light;
 }
 
 .dark {
-  --bg-base: #090B11;
-  --bg-surface: #111420;
-  --text-primary: #F8FAFC;
-  --text-muted: #94A3B8;
-  --border-default: #1E293B;
-  --accent-primary: #3B82F6;
-  --accent-primary-dark: #2563EB;
-  --accent-soft: #1E293B;
-  --accent-secondary: #60A5FA;
-  --state-success: #22C55E;
-  --state-warning: #FBBF24;
-  --state-error: #EF4444;
+  --bg: 13 20 36;             /* ink at night */
+  --surface: 20 29 49;
+  --surface-2: 28 39 64;
+  --border: 37 50 79;
+  --border-strong: 56 72 108;
+  --fg: 238 242 251;
+  --fg-2: 200 208 226;
+  --muted: 146 158 184;
+  --accent: 124 147 245;
+  --accent-hover: 152 171 248;
+  --accent-fg: 168 186 250;
+  --accent-soft: 30 40 82;
+  --on-accent: 13 20 36;
+  --highlight: 245 200 66;
+  --on-highlight: 20 33 61;
+  --success: 95 211 154;
+  --success-soft: 15 51 36;
+  --warning: 245 196 81;
+  --warning-soft: 58 46 10;
+  --danger: 244 124 147;
+  --danger-soft: 61 18 32;
+  --grid: 124 147 245;
+  color-scheme: dark;
 }
+
+/* Fluid root size: everything is rem-based, so big monitors get proportionally bigger UI. */
+html { font-size: 16px; }
+@media (min-width: 1536px) { html { font-size: 17px; } }
+@media (min-width: 1920px) { html { font-size: 18px; } }
+@media (min-width: 2400px) { html { font-size: 20px; } }
 
 body {
-  background-color: var(--bg-base);
-  color: var(--text-primary);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-  min-height: 100vh;
-  transition: background-color 150ms ease, color 150ms ease;
+  @apply bg-bg text-fg antialiased;
+  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.55;
+  -webkit-tap-highlight-color: transparent;
+  text-rendering: optimizeLegibility;
 }
 
-:focus-visible {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 2px;
+h1, h2, h3 { letter-spacing: -0.015em; text-wrap: balance; }
+p { text-wrap: pretty; }
+:focus-visible { outline: 3px solid rgb(var(--accent) / 0.55); outline-offset: 2px; border-radius: 8px; }
+::selection { background: rgb(var(--highlight) / 0.6); color: rgb(var(--on-highlight)); }
+button, a, input, select, textarea { touch-action: manipulation; }
+button:disabled { cursor: not-allowed; opacity: 0.55; }
+
+@layer components {
+  .card { @apply rounded-2xl border border-line bg-surface; box-shadow: 0 1px 0 rgb(var(--border) / 0.6); }
+  .field {
+    @apply h-12 w-full rounded-xl border border-line-strong bg-surface px-4 text-base text-fg placeholder:text-muted
+      transition focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/15;
+  }
+  .label { @apply mb-2 block text-[0.9375rem] font-semibold text-fg-2; }
 }
 
-::selection {
-  background: var(--accent-soft);
-  color: var(--accent-primary-dark);
+@layer utilities {
+  /* Exercise-book squared paper. Used once, behind the landing hero. */
+  .paper-grid {
+    background-image:
+      linear-gradient(rgb(var(--grid) / 0.07) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(var(--grid) / 0.07) 1px, transparent 1px);
+    background-size: 28px 28px;
+  }
+  /* A highlighter stroke behind text: marks what needs attention. */
+  .marker {
+    background-image: linear-gradient(transparent 55%, rgb(var(--highlight) / 0.75) 55%, rgb(var(--highlight) / 0.75) 92%, transparent 92%);
+    padding: 0 0.15em;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
-
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; }
 }
 
-/* Apple design: clear hierarchy, immediate press feedback, comfortable targets. */
-body { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Segoe UI', Roboto, sans-serif; font-size: 1rem; line-height: 1.5; -webkit-tap-highlight-color: transparent; }
-h1, h2, h3 { letter-spacing: -0.02em; font-optical-sizing: auto; }
-button, a, input, select, textarea { touch-action: manipulation; }
-.touch-target { min-height: 2.75rem; }
-button:active:not(:disabled) { transform: scale(0.98); }
-button:disabled { cursor: not-allowed; opacity: .55; }
-.settings-card { background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: .75rem; padding: 1.5rem; display: grid; gap: 1rem; }
-.form-input { display: block; width: 100%; margin-top: .375rem; padding: .625rem .75rem; border: 1px solid var(--border-default); border-radius: .5rem; background: var(--bg-surface); color: var(--text-primary); }
-.primary-button, .secondary-button { border-radius: .5rem; padding: .625rem 1rem; font-weight: 600; }
-.primary-button { background: var(--accent-primary-dark); color: white; }
-.secondary-button { background: var(--bg-surface); border: 1px solid var(--border-default); }
-@media (prefers-reduced-motion: reduce) { button:active:not(:disabled) { transform: none; } }
-@media (prefers-contrast: more) { :root { --text-muted: #334155; --border-default: #64748B; } }
+/* Installed app: no rubber-band on the whole window, and no grey flash on long-press of controls. */
+@media (display-mode: standalone) {
+  html, body { overscroll-behavior: none; }
+  a, button { -webkit-touch-callout: none; }
+}

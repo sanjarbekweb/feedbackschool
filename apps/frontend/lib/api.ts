@@ -1,5 +1,10 @@
+import { useCallback } from 'react';
+import { useRouter } from 'next/navigation';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ApiResponse,
+  CurrentUser,
+  DashboardStatistics,
   PaginatedResponse,
   PaginationMeta,
 } from '@psychology/types';
@@ -116,4 +121,24 @@ export async function paginatedApiClient<T>(
     data: response.data,
     meta: response.meta,
   };
+}
+
+/* ---------- Shared queries ---------- */
+
+export const useCurrentUser = () =>
+  useQuery({ queryKey: ['currentUser'], queryFn: () => apiClient<CurrentUser>('/api/auth/me'), retry: false });
+
+export const useStatistics = () =>
+  useQuery({ queryKey: ['statistics'], queryFn: () => apiClient<DashboardStatistics>('/api/statistics'), staleTime: 15_000 });
+
+/** Signs out (server cookie + local token + cache) and returns to role selection. */
+export function useLogout() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  return useCallback(async () => {
+    await apiClient('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
+    removeAuthToken();
+    queryClient.clear();
+    router.replace('/login');
+  }, [router, queryClient]);
 }

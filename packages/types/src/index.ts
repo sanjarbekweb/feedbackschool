@@ -175,6 +175,7 @@ export interface StudentReference {
 export interface ConversationListItem {
   id: string;
   caseId: string;
+  recipientRoleId?: string;
   status: ConversationStatus;
   category: ConversationCategory;
   createdAt: Date | string;

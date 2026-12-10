@@ -1,115 +1,197 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { motion } from 'motion/react';
-import {
-  LayoutDashboard,
-  Inbox,
-  Clock,
-  Users,
-  BarChart3,
-} from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
-import { apiClient } from '@/lib/api';
-import { DashboardStatistics } from '@psychology/types';
+import { AnimatePresence, motion } from 'motion/react';
+import { BarChart3, CheckCircle2, ChevronRight, Clock, Inbox, LayoutDashboard, LogOut, Menu, Moon, RefreshCw, Settings, Users } from 'lucide-react';
+import { CurrentUser } from '@psychology/types';
+import { useLogout } from '@/lib/api';
+import { haptic } from '@/lib/pwa';
+import { ConnectionStatus } from '@/lib/sse';
+import { cn } from '@/lib/utils';
+import { useTheme } from '@/components/theme-provider';
+import { InstallCard } from '@/components/pwa';
+import { CONNECTION, isActive, roleOf } from '@/components/sidebar';
 
-interface NavTab {
-  label: string;
-  href: string;
-  icon: React.ComponentType<{ className?: string }>;
-  exact?: boolean;
-  showBadge?: boolean;
-}
-
-const TABS: NavTab[] = [
+const TABS = [
   { label: 'Asosiy', href: '/dashboard', icon: LayoutDashboard, exact: true },
+  { label: 'Kutmoqda', href: '/dashboard/unanswered', icon: Clock, badge: true },
   { label: 'Murojaatlar', href: '/dashboard/inbox', icon: Inbox },
-  { label: 'Kutilmoqda', href: '/dashboard/unanswered', icon: Clock, showBadge: true },
   { label: 'O‘quvchilar', href: '/dashboard/students', icon: Users },
-  { label: 'Statistika', href: '/dashboard/statistics', icon: BarChart3 },
 ];
 
-export function MobileNav() {
-  const pathname = usePathname();
+const MORE = [
+  { label: 'Javob berilganlar', href: '/dashboard/answered', icon: CheckCircle2 },
+  { label: 'Statistika', href: '/dashboard/statistics', icon: BarChart3 },
+  { label: 'Sozlamalar', href: '/dashboard/settings', icon: Settings },
+];
 
-  // Get statistics for the unanswered notification badge
-  const { data: stats } = useQuery({
-    queryKey: ['statistics'],
-    queryFn: () => apiClient<DashboardStatistics>('/api/statistics'),
-    staleTime: 10_000,
-  });
+const tabClass = (active: boolean) =>
+  cn(
+    'relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[0.8125rem] font-semibold transition-colors',
+    active ? 'text-accent-fg' : 'text-muted',
+  );
 
-  // If viewing a single conversation thread, hide the bottom tab bar to provide full-screen chat experience like iOS Messages / Telegram
-  const isConversationDetail = Boolean(pathname?.startsWith('/dashboard/conversations/'));
-  if (isConversationDetail) {
-    return null;
-  }
+function TabIcon({ icon: Icon, active, count }: { icon: React.ComponentType<{ className?: string }>; active: boolean; count?: number }) {
+  return (
+    <span className={cn('relative grid h-8 w-14 place-items-center rounded-full transition-colors', active && 'bg-accent-soft')}>
+      <Icon className="h-6 w-6" />
+      {count ? (
+        <span className="absolute -top-1.5 right-1 grid h-5 min-w-5 place-items-center rounded-full bg-highlight px-1 text-[0.6875rem] font-bold text-on-highlight ring-2 ring-surface">
+          {count > 99 ? '99+' : count}
+        </span>
+      ) : null}
+    </span>
+  );
+}
 
-  const unansweredCount = stats?.unansweredCount ?? 0;
+/** Bottom tab bar for phones and tablets: the four places staff go most, plus "Ko‘proq" for the rest. */
+export function MobileNav({ unanswered = 0, user, connection }: { unanswered?: number; user: CurrentUser; connection: ConnectionStatus }) {
+  const pathname = usePathname() ?? '';
+  const [open, setOpen] = useState(false);
+  const moreActive = MORE.some((m) => isActive(pathname, m.href));
+
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
+  if (pathname.startsWith('/dashboard/conversations/')) return null; // full-screen chat
 
   return (
-    <nav
-      aria-label="Mobil navigatsiya paneli"
-      className="fixed bottom-0 inset-x-0 z-40 lg:hidden backdrop-blur-xl bg-white/85 dark:bg-[#0B0D13]/85 border-t border-slate-200/80 dark:border-white/10 shadow-lg shadow-slate-900/5 transition-colors select-none"
-      style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
-    >
-      <div className="flex items-center justify-around px-1 pt-1.5 h-14">
-        {TABS.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = tab.exact
-            ? pathname === tab.href
-            : pathname.startsWith(tab.href);
+    <>
+      <nav
+        aria-label="Mobil menyu"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 backdrop-blur-xl lg:hidden"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}
+      >
+        <div className="mx-auto flex h-[4.25rem] max-w-xl items-stretch justify-around">
+          {TABS.map(({ label, href, icon, exact, badge }) => {
+            const active = isActive(pathname, href, exact);
+            return (
+              <Link key={href} href={href} onClick={haptic} aria-current={active ? 'page' : undefined} className={tabClass(active)}>
+                <TabIcon icon={icon} active={active} count={badge ? unanswered : 0} />
+                <span className="max-w-full truncate px-0.5">{label}</span>
+              </Link>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => {
+              haptic();
+              setOpen(true);
+            }}
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            className={tabClass(moreActive || open)}
+          >
+            <TabIcon icon={Menu} active={moreActive || open} />
+            Ko‘proq
+          </button>
+        </div>
+      </nav>
+      <MoreSheet open={open} onClose={() => setOpen(false)} user={user} connection={connection} />
+    </>
+  );
+}
 
-          return (
-            <Link
-              key={tab.href}
-              href={tab.href}
-              className={`relative flex-1 flex flex-col items-center justify-center py-1 transition-all active:scale-95 group focus:outline-none`}
-              aria-current={isActive ? 'page' : undefined}
-            >
-              {/* Active Tab Glow Pill */}
-              {isActive && (
-                <motion.div
-                  layoutId="mobile-nav-indicator"
-                  className="absolute inset-x-2.5 top-0.5 bottom-1 rounded-xl bg-blue-500/10 dark:bg-blue-400/15"
-                  transition={{ type: 'spring', stiffness: 500, damping: 35 }}
-                />
-              )}
+/** Bottom sheet: the less-used pages, theme, install, role switch and sign-out. Drag down or tap outside to close. */
+function MoreSheet({ open, onClose, user, connection }: { open: boolean; onClose: () => void; user: CurrentUser; connection: ConnectionStatus }) {
+  const pathname = usePathname() ?? '';
+  const { theme, toggleTheme } = useTheme();
+  const logout = useLogout();
+  const role = roleOf(user);
+  const conn = CONNECTION[connection];
+  const RoleIcon = role.icon;
 
-              {/* Icon Container with Badge */}
-              <div className="relative z-10 flex items-center justify-center">
-                <Icon
-                  className={`w-5 h-5 transition-colors duration-150 ${
-                    isActive
-                      ? 'text-[#2563EB] dark:text-blue-400'
-                      : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-600 dark:group-hover:text-slate-300'
-                  }`}
-                />
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
-                {/* Unanswered Cases Badge */}
-                {tab.showBadge && unansweredCount > 0 && (
-                  <span className="absolute -top-1 -right-2 min-w-[15px] h-[15px] px-1 rounded-full bg-amber-500 text-white text-[9px] font-black flex items-center justify-center shadow-xs">
-                    {unansweredCount > 9 ? '9+' : unansweredCount}
-                  </span>
-                )}
-              </div>
+  const row = 'flex h-14 w-full items-center gap-4 px-5 text-left text-base font-medium text-fg transition active:bg-surface-2';
 
-              {/* Label */}
-              <span
-                className={`relative z-10 text-[10px] mt-0.5 font-bold tracking-tight transition-colors duration-150 ${
-                  isActive
-                    ? 'text-[#2563EB] dark:text-blue-400'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                {tab.label}
+  return (
+    <AnimatePresence>
+      {open && (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Qo‘shimcha menyu">
+          <motion.button
+            type="button"
+            aria-label="Yopish"
+            className="absolute inset-0 bg-black/40"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={onClose}
+          />
+          <motion.div
+            className="absolute inset-x-0 bottom-0 max-h-[88dvh] overflow-y-auto rounded-t-[1.75rem] bg-surface shadow-2xl"
+            style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
+            initial={{ y: '100%' }}
+            animate={{ y: 0 }}
+            exit={{ y: '100%' }}
+            transition={{ type: 'spring', damping: 32, stiffness: 380 }}
+            drag="y"
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0, bottom: 0.6 }}
+            onDragEnd={(_, info) => (info.offset.y > 90 || info.velocity.y > 600) && onClose()}
+          >
+            <div className="flex justify-center pb-1 pt-3" aria-hidden>
+              <span className="h-1.5 w-10 rounded-full bg-line-strong" />
+            </div>
+
+            <div className="flex items-center gap-3 px-5 pb-4 pt-2">
+              <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-accent-soft text-accent-fg">
+                <RoleIcon className="h-6 w-6" />
               </span>
-            </Link>
-          );
-        })}
-      </div>
-    </nav>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-lg font-semibold">{role.label}</p>
+                <p className="flex items-center gap-2 text-sm text-muted">
+                  <span className={cn('h-2 w-2 rounded-full', conn.dot)} /> {conn.label}
+                </p>
+              </div>
+            </div>
+
+            <ul className="border-y border-line">
+              {MORE.map(({ label, href, icon: Icon }) => {
+                const active = isActive(pathname, href);
+                return (
+                  <li key={href}>
+                    <Link href={href} onClick={onClose} aria-current={active ? 'page' : undefined} className={cn(row, active && 'text-accent-fg')}>
+                      <Icon className="h-6 w-6 shrink-0 text-fg-2" />
+                      <span className="flex-1">{label}</span>
+                      <ChevronRight className="h-5 w-5 text-muted" />
+                    </Link>
+                  </li>
+                );
+              })}
+              <li>
+                <button type="button" role="switch" aria-checked={theme === 'dark'} onClick={toggleTheme} className={row}>
+                  <Moon className="h-6 w-6 shrink-0 text-fg-2" />
+                  <span className="flex-1">Qorong‘i rejim</span>
+                  <span className={cn('relative h-7 w-12 rounded-full transition-colors', theme === 'dark' ? 'bg-accent' : 'bg-line-strong')}>
+                    <span className={cn('absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform', theme === 'dark' ? 'translate-x-[1.375rem]' : 'translate-x-0.5')} />
+                  </span>
+                </button>
+              </li>
+            </ul>
+
+            <InstallCard className="mx-4 mt-4" />
+
+            <div className="mt-2">
+              <button type="button" onClick={logout} className={row}>
+                <RefreshCw className="h-6 w-6 shrink-0 text-fg-2" />
+                Rolni almashtirish
+              </button>
+              <button type="button" onClick={logout} className={cn(row, 'text-danger')}>
+                <LogOut className="h-6 w-6 shrink-0" />
+                Chiqish
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
   );
 }

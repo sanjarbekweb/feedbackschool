@@ -1,25 +1,15 @@
 'use client';
 
-import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import React, { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { motion } from 'motion/react';
-import {
-  ShieldCheck,
-  UserPlus,
-  Briefcase,
-  Users,
-  CheckCircle2,
-  AlertCircle,
-  Loader2,
-  ChevronLeft,
-  ChevronRight,
-  Info,
-} from 'lucide-react';
-import { apiClient, paginatedApiClient } from '@/lib/api';
-import { CurrentUser, StaffAccount, StaffRoleItem, UserRole } from '@psychology/types';
+import { Briefcase, Info, Plus, UserPlus, Users } from 'lucide-react';
+import { StaffAccount, StaffRoleItem, UserRole } from '@psychology/types';
+import { apiClient, paginatedApiClient, useCurrentUser } from '@/lib/api';
+import { InstallCard } from '@/components/pwa';
+import { Alert, Badge, Button, Card, CardHeader, EmptyState, Loading, Page, PageHeader, Pagination } from '@/components/ui';
 
 const staffSchema = z
   .object({
@@ -29,451 +19,177 @@ const staffSchema = z
     email: z.union([z.literal(''), z.string().email('Pochtani tekshiring')]),
     password: z.string().max(72, 'Parol 72 belgidan oshmasin'),
   })
-  .refine(
-    (value) =>
-      (!value.email && !value.password) ||
-      (!!value.email && value.password.length >= 12),
-    {
-      message: 'Panel uchun pochta va kamida 12 belgili parol kiriting',
-      path: ['password'],
-    },
-  );
-
+  .refine((v) => (!v.email && !v.password) || (!!v.email && v.password.length >= 12), {
+    message: 'Panel uchun pochta va kamida 12 belgili parol kiriting',
+    path: ['password'],
+  });
 type StaffForm = z.infer<typeof staffSchema>;
+
+const json = (method: string, body: unknown) => ({ method, body: JSON.stringify(body) });
 
 export default function SettingsPage() {
   const client = useQueryClient();
   const [page, setPage] = useState(1);
   const [roleName, setRoleName] = useState('');
   const [notice, setNotice] = useState('');
-
-  const {
-    data: user,
-    isLoading,
-    isError,
-  } = useQuery({
-    queryKey: ['currentUser'],
-    queryFn: () => apiClient<CurrentUser>('/api/auth/me'),
-  });
-
+  const { data: user, isLoading } = useCurrentUser();
   const admin = user?.role === UserRole.ADMIN;
 
-  const roles = useQuery({
-    queryKey: ['staffRoles'],
-    queryFn: () => apiClient<StaffRoleItem[]>('/api/users/roles'),
-    enabled: admin,
-  });
-
+  const roles = useQuery({ queryKey: ['staffRoles'], queryFn: () => apiClient<StaffRoleItem[]>('/api/users/roles'), enabled: admin });
   const staff = useQuery({
     queryKey: ['staff', page],
-    queryFn: () =>
-      paginatedApiClient<StaffAccount>(`/api/users/staff?page=${page}&limit=10`),
+    queryFn: () => paginatedApiClient<StaffAccount>(`/api/users/staff?page=${page}&limit=10`),
     enabled: admin,
   });
-
   const form = useForm<StaffForm>({
     resolver: zodResolver(staffSchema),
-    defaultValues: {
-      displayName: '',
-      staffRoleId: '',
-      telegramId: '',
-      email: '',
-      password: '',
-    },
+    defaultValues: { displayName: '', staffRoleId: '', telegramId: '', email: '', password: '' },
   });
 
+  const done = (message: string, key: string) => {
+    setNotice(message);
+    void client.invalidateQueries({ queryKey: [key] });
+  };
   const createRole = useMutation({
-    mutationFn: () =>
-      apiClient('/api/users/roles', {
-        method: 'POST',
-        body: JSON.stringify({ name: roleName.trim() }),
-      }),
+    mutationFn: () => apiClient('/api/users/roles', json('POST', { name: roleName.trim() })),
     onSuccess: () => {
       setRoleName('');
-      setNotice('Lavozim qo‘shildi. Endi unga xodim qo‘shing.');
-      client.invalidateQueries({ queryKey: ['staffRoles'] });
+      done('Lavozim qo‘shildi. Endi unga xodim biriktiring.', 'staffRoles');
     },
   });
-
   const createStaff = useMutation({
-    mutationFn: (value: StaffForm) =>
-      apiClient('/api/users/staff', {
-        method: 'POST',
-        body: JSON.stringify({
-          ...value,
-          email: value.email || undefined,
-          password: value.password || undefined,
-        }),
-      }),
+    mutationFn: (v: StaffForm) => apiClient('/api/users/staff', json('POST', { ...v, email: v.email || undefined, password: v.password || undefined })),
     onSuccess: () => {
       form.reset();
-      setNotice('Xodim qo‘shildi. U xodimlar botida /start tugmasini bossin.');
-      client.invalidateQueries({ queryKey: ['staff'] });
+      done('Xodim qo‘shildi. U xodimlar botida /start bosishi kerak.', 'staff');
     },
   });
-
   const toggleStaff = useMutation({
-    mutationFn: (value: StaffAccount) =>
-      apiClient(`/api/users/staff/${value.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ isActive: !value.isActive }),
-      }),
-    onSuccess: () => {
-      client.invalidateQueries({ queryKey: ['staff'] });
-      setNotice('Kirish huquqi yangilandi.');
-    },
+    mutationFn: (p: StaffAccount) => apiClient(`/api/users/staff/${p.id}`, json('PATCH', { isActive: !p.isActive })),
+    onSuccess: () => done('Kirish huquqi yangilandi.', 'staff'),
   });
-
   const error = createRole.error || createStaff.error || toggleStaff.error;
 
-  if (isLoading) {
-    return (
-      <div className="p-20 flex flex-col justify-center items-center gap-3 text-xs text-slate-500 bg-white rounded-2xl border border-slate-200/70">
-        <Loader2 className="w-6 h-6 animate-spin text-[#2563EB]" />
-        <span>Sozlamalar yuklanmoqda…</span>
-      </div>
-    );
-  }
-
-  if (isError) {
-    return (
-      <div className="p-6 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-sm">
-        Hisob ma’lumotlari yuklanmadi. Sahifani qayta yangilang.
-      </div>
-    );
-  }
+  if (isLoading) return <Loading label="Sozlamalar yuklanmoqda…" />;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-      className="max-w-5xl mx-auto space-y-6 pb-12"
-    >
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-            Tizim sozlamalari
-          </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            {user?.displayName || user?.email} ·{' '}
-            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 dark:bg-blue-950/60 text-[#1D4ED8] dark:text-blue-300">
-              {admin ? 'Administrator' : 'Xodim'}
-            </span>
-          </p>
-        </div>
+    <Page>
+      <PageHeader
+        title="Sozlamalar"
+        description={`${user?.displayName || user?.email || 'Hisob'} · ${admin ? 'Administrator' : 'Xodim'}`}
+      />
+
+      <div className="flex items-start gap-3 rounded-2xl bg-accent-soft p-5 text-accent-fg">
+        <Info className="mt-0.5 h-6 w-6 shrink-0" />
+        <p className="text-base">Har bir murojaat faqat unga biriktirilgan lavozimdagi xodimlar va administratorga ko‘rinadi.</p>
       </div>
+      <InstallCard always />
+      {notice && <Alert tone="success">{notice}</Alert>}
+      {error && <Alert>{error.message}</Alert>}
 
-      {/* Info notice banner */}
-      <div className="bg-blue-50/80 dark:bg-blue-950/30 border border-blue-200/70 dark:border-blue-900/50 rounded-2xl p-4 flex items-start gap-3">
-        <Info className="w-5 h-5 text-[#2563EB] dark:text-blue-400 shrink-0 mt-0.5" />
-        <p className="text-xs text-blue-900 dark:text-blue-200 leading-relaxed font-medium">
-          Murojaatlar maxfiyligi ta’minlangan: har bir murojaat faqat unga biriktirilgan
-          lavozimdagi xodimlar va administratorga ko‘rinadi. O‘quvchilar shaxsi
-          himoyalangan.
-        </p>
-      </div>
-
-      {notice && (
-        <motion.div
-          initial={{ opacity: 0, y: -4 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300 text-xs font-medium flex items-center gap-2"
-        >
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-          <span>{notice}</span>
-        </motion.div>
-      )}
-
-      {error && (
-        <motion.div
-          initial={{ opacity: 0, y: -4 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-xs font-medium flex items-center gap-2"
-        >
-          <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
-          <span>{error.message}</span>
-        </motion.div>
-      )}
-
-      {admin && (
-        <div className="space-y-6">
-          {/* Card 1: Lavozimlar */}
-          <section className="bg-white dark:bg-[#111420] rounded-2xl border border-slate-200/70 dark:border-slate-800 p-6 shadow-xs space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-full bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-900/60 flex items-center justify-center text-[#2563EB] dark:text-blue-400">
-                <Briefcase className="w-4 h-4" />
-              </div>
-              <div>
-                <h2 className="text-sm font-bold text-slate-900 dark:text-white">Lavozimlar</h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Masalan: Maktab psixologi, Direktor, Sinf rahbari. Shu lavozimdagi xodimlar murojaatlarni birgalikda ko‘radi.
-                </p>
-              </div>
-            </div>
-
-            {roles.isError ? (
-              <p className="text-xs text-red-600 dark:text-red-400">Lavozimlar ro‘yxati yuklanmadi.</p>
-            ) : (
-              <div className="flex flex-wrap gap-2 pt-1">
-                {roles.data?.map((role) => (
-                  <span
-                    key={role.id}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 px-3.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300"
-                  >
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#2563EB]" />
-                    {role.name}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                setNotice('');
-                createRole.mutate();
-              }}
-              className="flex flex-wrap items-end gap-3 pt-2"
-            >
-              <div className="flex-1 min-w-[240px]">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Yangi lavozim nomi
-                </label>
-                <input
-                  className="w-full rounded-full border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60 px-4 py-2 text-base sm:text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#2563EB] transition-all"
-                  value={roleName}
-                  onChange={(event) => setRoleName(event.target.value)}
-                  maxLength={60}
-                  required
-                  placeholder="Masalan: Direktor o‘rinbosari"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={!roleName.trim() || createRole.isPending}
-                className="rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-xs px-5 py-2.5 transition-all shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {createRole.isPending ? 'Qo‘shilmoqda…' : '+ Lavozim qo‘shish'}
-              </button>
-            </form>
-          </section>
-
-          {/* Card 2: Xodim qo‘shish */}
-          <section className="bg-white dark:bg-[#111420] rounded-2xl border border-slate-200/70 dark:border-slate-800 p-4 sm:p-6 shadow-xs space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-full bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-900/60 flex items-center justify-center text-[#2563EB] dark:text-blue-400">
-                <UserPlus className="w-4 h-4" />
-              </div>
-              <div>
-                <h2 className="text-sm font-bold text-slate-900 dark:text-white">Xodim biriktirish</h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Yangi xodimni Telegram orqali yoki veb-panelga kirish uchun ro‘yxatga olish
-                </p>
-              </div>
-            </div>
-
-            <form
-              onSubmit={form.handleSubmit((value) => {
-                setNotice('');
-                createStaff.mutate(value);
-              })}
-              className="grid sm:grid-cols-2 gap-4 pt-2"
-            >
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Xodim ismi
-                </label>
-                <input
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60 px-3.5 py-2 text-base sm:text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#2563EB]"
-                  placeholder="Masalan: Dilnoza Karimova"
-                  {...form.register('displayName')}
-                  autoComplete="name"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Lavozimi
-                </label>
-                <select
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60 px-3.5 py-2 text-base sm:text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#2563EB]"
-                  {...form.register('staffRoleId')}
-                >
-                  <option value="">Tanlang</option>
-                  {roles.data?.map((role) => (
-                    <option key={role.id} value={role.id}>
-                      {role.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Telegram ID
-                </label>
-                <input
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60 px-3.5 py-2 text-base sm:text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#2563EB]"
-                  placeholder="Masalan: 123456789"
-                  {...form.register('telegramId')}
-                  inputMode="numeric"
-                />
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">
-                  Xodim xodimlar botida <code>/id</code> buyrug‘ini yuborib ID raqamini olishi mumkin.
-                </span>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Elektron pochta{' '}
-                  <span className="text-slate-400 font-normal">(veb-panel uchun)</span>
-                </label>
-                <input
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60 px-3.5 py-2 text-base sm:text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#2563EB]"
-                  placeholder="xodim@maktab.uz"
-                  {...form.register('email')}
-                  type="email"
-                  autoComplete="off"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Parol{' '}
-                  <span className="text-slate-400 font-normal">(veb-panel uchun)</span>
-                </label>
-                <input
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60 px-3.5 py-2 text-base sm:text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#2563EB]"
-                  placeholder="Kamida 12 belgi"
-                  {...form.register('password')}
-                  type="password"
-                  autoComplete="new-password"
-                />
-              </div>
-
-              <div className="sm:col-span-2 text-xs text-red-600 dark:text-red-400 font-medium">
-                {Object.values(form.formState.errors).map((item, index) => (
-                  <p key={index}>{item.message}</p>
-                ))}
-              </div>
-
-              <div className="sm:col-span-2 pt-2">
-                <button
-                  type="submit"
-                  disabled={createStaff.isPending}
-                  className="rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-xs px-6 py-2.5 transition-all shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {createStaff.isPending ? 'Saqlanmoqda…' : 'Xodim qo‘shish'}
-                </button>
-              </div>
-            </form>
-          </section>
-
-          {/* Card 3: Xodimlar ro‘yxati */}
-          <section className="bg-white dark:bg-[#111420] rounded-2xl border border-slate-200/70 dark:border-slate-800 p-6 shadow-xs space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-full bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-900/60 flex items-center justify-center text-[#2563EB] dark:text-blue-400">
-                  <Users className="w-4 h-4" />
+      {!admin ? (
+        <Card><EmptyState icon={Users} title="Boshqaruv faqat administrator uchun" text="Lavozim va xodimlarni administrator boshqaradi." /></Card>
+      ) : (
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+          <div className="space-y-6">
+            <Card>
+              <CardHeader icon={Briefcase} title="Lavozimlar" description="Bir lavozimdagi xodimlar murojaatlarni birgalikda ko‘radi." />
+              <div className="space-y-5 p-5 sm:p-6">
+                <div className="flex flex-wrap gap-2">
+                  {roles.data?.map((r) => <Badge key={r.id} tone="accent">{r.name}</Badge>)}
                 </div>
-                <div>
-                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Mavjud xodimlar ro‘yxati
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Tizimga ulangan mas’ul shaxslar va ularning holati
-                  </p>
-                </div>
+                <form
+                  className="flex flex-col gap-3 sm:flex-row"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setNotice('');
+                    createRole.mutate();
+                  }}
+                >
+                  <input className="field" value={roleName} onChange={(e) => setRoleName(e.target.value)} maxLength={60} required placeholder="Yangi lavozim, masalan: Direktor o‘rinbosari" aria-label="Yangi lavozim nomi" />
+                  <Button type="submit" loading={createRole.isPending} disabled={!roleName.trim()} className="h-12 shrink-0">
+                    <Plus className="h-5 w-5" /> Qo‘shish
+                  </Button>
+                </form>
               </div>
-            </div>
+            </Card>
 
-            {staff.isLoading ? (
-              <div className="p-8 flex items-center justify-center text-xs text-slate-500 dark:text-slate-400">
-                <Loader2 className="w-4 h-4 animate-spin text-[#2563EB] mr-2" />
-                Xodimlar ro‘yxati yuklanmoqda…
-              </div>
-            ) : staff.isError ? (
-              <p className="text-xs text-red-600 dark:text-red-400">Xodimlar ro‘yxati yuklanmadi.</p>
-            ) : !staff.data?.data.length ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400 py-4">Hozircha xodimlar qo‘shilmagan.</p>
-            ) : (
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {staff.data.data.map((person) => {
-                  const initial = (person.displayName || person.email || 'X')[0]?.toUpperCase();
-                  return (
-                    <div
-                      key={person.id}
-                      className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-300 font-bold text-xs shrink-0">
-                          {initial}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                            {person.displayName || person.email || 'Xodim'}
-                          </p>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                            {person.staffRole?.name || 'Lavozimsiz'} ·{' '}
-                            <span
-                              className={`font-semibold ${
-                                person.isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'
-                              }`}
-                            >
-                              {person.isActive ? 'Faol' : 'Kirish yopilgan'}
-                            </span>
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-end pt-1 sm:pt-0 border-t sm:border-0 border-slate-100 dark:border-slate-800/60">
-                        <button
-                          type="button"
-                          disabled={toggleStaff.isPending}
-                          onClick={() => toggleStaff.mutate(person)}
-                          className={`rounded-full px-3 py-1 text-[11px] font-semibold border transition-all ${
-                            person.isActive
-                              ? 'border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30'
-                              : 'border-blue-200 dark:border-blue-900/50 text-[#2563EB] dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30'
-                          }`}
-                        >
-                          {person.isActive ? 'Kirishni to‘xtatish' : 'Kirishni ochish'}
-                        </button>
-                      </div>
-                    </div>
-                  );
+            <Card>
+              <CardHeader icon={UserPlus} title="Xodim biriktirish" description="Bot va veb-panelga kirish uchun" />
+              <form
+                className="grid gap-5 p-5 sm:grid-cols-2 sm:p-6"
+                onSubmit={form.handleSubmit((v) => {
+                  setNotice('');
+                  createStaff.mutate(v);
                 })}
-              </div>
-            )}
+              >
+                <label>
+                  <span className="label">Xodim ismi</span>
+                  <input className="field" placeholder="Dilnoza Karimova" autoComplete="name" {...form.register('displayName')} />
+                </label>
+                <label>
+                  <span className="label">Lavozimi</span>
+                  <select className="field" {...form.register('staffRoleId')}>
+                    <option value="">Tanlang</option>
+                    {roles.data?.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                  </select>
+                </label>
+                <label className="sm:col-span-2">
+                  <span className="label">Telegram ID</span>
+                  <input className="field" placeholder="123456789" inputMode="numeric" {...form.register('telegramId')} />
+                  <span className="mt-2 block text-sm text-muted">Xodim o‘quvchilar bilan bir xil botni ochib, <b className="text-fg-2">/id</b> yozadi va raqamini sizga yuboradi. Qo‘shilgach, /start bosganda bot unga xodim menyusini ko‘rsatadi.</span>
+                </label>
+                <label>
+                  <span className="label">Pochta <span className="font-normal text-muted">(ixtiyoriy)</span></span>
+                  <input className="field" type="email" placeholder="xodim@maktab.uz" autoComplete="off" {...form.register('email')} />
+                </label>
+                <label>
+                  <span className="label">Parol <span className="font-normal text-muted">(ixtiyoriy)</span></span>
+                  <input className="field" type="password" placeholder="Kamida 12 belgi" autoComplete="new-password" {...form.register('password')} />
+                </label>
+                {Object.values(form.formState.errors).length > 0 && (
+                  <div className="space-y-1 text-[0.9375rem] font-medium text-danger sm:col-span-2">
+                    {Object.values(form.formState.errors).map((e, i) => <p key={i}>{e.message}</p>)}
+                  </div>
+                )}
+                <Button type="submit" size="lg" loading={createStaff.isPending} className="sm:col-span-2 sm:justify-self-start">
+                  <UserPlus className="h-5 w-5" /> Xodim qo‘shish
+                </Button>
+              </form>
+            </Card>
+          </div>
 
-            {staff.data && staff.data.meta.totalPages > 1 && (
-              <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  className="inline-flex items-center gap-1 rounded-full border border-slate-200 dark:border-slate-800 px-3.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40"
-                  disabled={!staff.data.meta.hasPreviousPage}
-                  onClick={() => setPage(page - 1)}
-                >
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                  Oldingi
-                </button>
-                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                  {page} / {staff.data.meta.totalPages}
-                </span>
-                <button
-                  className="inline-flex items-center gap-1 rounded-full border border-slate-200 dark:border-slate-800 px-3.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40"
-                  disabled={!staff.data.meta.hasNextPage}
-                  onClick={() => setPage(page + 1)}
-                >
-                  Keyingi
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
+          <Card className="self-start overflow-hidden">
+            <CardHeader icon={Users} title="Xodimlar" description="Tizimga ulangan mas’ul shaxslar" />
+            {staff.isLoading ? (
+              <Loading />
+            ) : !staff.data?.data.length ? (
+              <EmptyState icon={Users} title="Hozircha xodim yo‘q" />
+            ) : (
+              <ul className="divide-y divide-line">
+                {staff.data.data.map((p) => (
+                  <li key={p.id} className="flex flex-wrap items-center gap-4 px-5 py-4 sm:px-6">
+                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-surface-2 text-base font-bold text-fg-2">
+                      {(p.displayName || p.email || 'X')[0]?.toUpperCase()}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-base font-semibold">{p.displayName || p.email || 'Xodim'}</p>
+                      <p className="mt-0.5 flex items-center gap-2 text-sm text-muted">
+                        {p.staffRole?.name || 'Lavozimsiz'}
+                        <Badge tone={p.isActive ? 'success' : 'neutral'} className="h-6">{p.isActive ? 'Faol' : 'Yopiq'}</Badge>
+                      </p>
+                    </div>
+                    <Button variant={p.isActive ? 'danger' : 'secondary'} disabled={toggleStaff.isPending} onClick={() => toggleStaff.mutate(p)}>
+                      {p.isActive ? 'Kirishni yopish' : 'Kirishni ochish'}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
             )}
-          </section>
+            {staff.data && <Pagination meta={staff.data.meta} onPage={setPage} noun="ta xodim" />}
+          </Card>
         </div>
       )}
-    </motion.div>
+    </Page>
   );
 }

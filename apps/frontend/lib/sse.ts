@@ -9,12 +9,13 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected';
 
-const EVENT_TYPES: RealtimeEvent['type'][] = [
-  'CONVERSATION_CREATED',
-  'CONVERSATION_UPDATED',
-  'MESSAGE_CREATED',
-  'STATS_UPDATED',
-];
+const INVALIDATES: Record<RealtimeEvent['type'], string[]> = {
+  CONVERSATION_CREATED: ['conversations', 'statistics', 'calendar-dates', 'students'],
+  CONVERSATION_UPDATED: ['conversations', 'conversation', 'statistics'],
+  MESSAGE_CREATED: ['messages', 'conversations', 'conversation', 'statistics'],
+  STATS_UPDATED: ['statistics'],
+};
+const EVENT_TYPES = Object.keys(INVALIDATES) as RealtimeEvent['type'][];
 
 export function useRealtimeEvents(enabled = true) {
   const queryClient = useQueryClient();
@@ -31,6 +32,7 @@ export function useRealtimeEvents(enabled = true) {
     let reconnectAttempt = 0;
     let disposed = false;
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    const pending = new Set<string>();
 
     const connect = () => {
       setStatus('connecting');
@@ -48,22 +50,14 @@ export function useRealtimeEvents(enabled = true) {
         setStatus('connected');
       };
 
+      // Coalesce bursts: collect every affected query key, refetch once after 300 ms.
       const handleEvent = (eventType: RealtimeEvent['type']) => {
+        for (const key of INVALIDATES[eventType]) pending.add(key);
         if (refreshTimer) return;
         refreshTimer = setTimeout(() => {
           refreshTimer = undefined;
-          if (eventType === 'STATS_UPDATED') {
-            void queryClient.invalidateQueries({ queryKey: ['statistics'] });
-          } else if (eventType === 'MESSAGE_CREATED') {
-            void queryClient.invalidateQueries({ queryKey: ['messages'] });
-            void queryClient.invalidateQueries({ queryKey: ['conversations'] });
-          } else if (eventType === 'CONVERSATION_CREATED' || eventType === 'CONVERSATION_UPDATED') {
-            void queryClient.invalidateQueries({ queryKey: ['conversations'] });
-            void queryClient.invalidateQueries({ queryKey: ['statistics'] });
-            void queryClient.invalidateQueries({ queryKey: ['conversation'] });
-          } else {
-            void queryClient.invalidateQueries({ queryKey: ['conversations'] });
-          }
+          pending.forEach((key) => void queryClient.invalidateQueries({ queryKey: [key] }));
+          pending.clear();
         }, 300);
       };
 

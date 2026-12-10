@@ -1,156 +1,88 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
+import { AlertCircle } from 'lucide-react';
 import { Sidebar } from '@/components/sidebar';
 import { Navbar } from '@/components/navbar';
 import { MobileNav } from '@/components/mobile-nav';
+import { OfflineBar } from '@/components/pwa';
+import { PullToRefresh } from '@/components/pull-to-refresh';
+import { Button, Loading } from '@/components/ui';
+import { ApiError, useCurrentUser, useStatistics } from '@/lib/api';
+import { useAppBadge, useVisualViewportHeight } from '@/lib/pwa';
 import { useRealtimeEvents } from '@/lib/sse';
-import { AnimatePresence, motion } from 'motion/react';
-import { AlertCircle, Loader2 } from 'lucide-react';
-import { ApiError, apiClient } from '@/lib/api';
-import { CurrentUser } from '@psychology/types';
+import { cn } from '@/lib/utils';
 
-export default function DashboardLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const mobilePanelRef = useRef<HTMLDivElement>(null);
+export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const pathname = usePathname();
-  const isConversationDetail = Boolean(pathname?.startsWith('/dashboard/conversations/'));
-  const {
-    data: currentUser,
-    error,
-    isPending,
-    refetch,
-  } = useQuery({
-    queryKey: ['currentUser'],
-    queryFn: () => apiClient<CurrentUser>('/api/auth/me'),
-    retry: false,
-  });
-  const { status: connectionStatus } = useRealtimeEvents(Boolean(currentUser));
+  const queryClient = useQueryClient();
+  const mainRef = useRef<HTMLElement>(null);
+  const pathname = usePathname() ?? '';
+  const isChat = pathname.startsWith('/dashboard/conversations/');
+  const { data: user, error, isPending, refetch } = useCurrentUser();
+  const { data: stats } = useStatistics();
+  const { status } = useRealtimeEvents(Boolean(user));
+  const unauthorized = error instanceof ApiError && (error.status === 401 || error.status === 403);
+  const unanswered = stats?.unansweredCount ?? 0;
+
+  useAppBadge(unanswered);
+  useVisualViewportHeight();
 
   useEffect(() => {
-    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
-      router.replace('/login');
-    }
-  }, [error, router]);
+    if (unauthorized) router.replace('/login');
+  }, [unauthorized, router]);
 
+  // A new page starts at the top, like a native app.
   useEffect(() => {
-    if (!mobileMenuOpen) return;
+    mainRef.current?.scrollTo({ top: 0 });
+  }, [pathname]);
 
-    mobilePanelRef.current?.focus();
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMobileMenuOpen(false);
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [mobileMenuOpen]);
+  const refreshAll = useCallback(() => queryClient.refetchQueries({ type: 'active' }), [queryClient]);
 
-  if (isPending) {
+  if (isPending) return <Loading className="min-h-dvh" label="Seans tekshirilmoqda…" />;
+
+  if (error || !user) {
     return (
-      <div className="min-h-screen grid place-items-center bg-base" role="status">
-        <div className="flex items-center gap-2 text-sm text-text-muted">
-          <Loader2 className="h-5 w-5 animate-spin text-accent-primary" />
-          Xavfsiz seans tekshirilmoqda…
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    const unauthorized =
-      error instanceof ApiError && (error.status === 401 || error.status === 403);
-
-    return (
-      <div className="min-h-screen grid place-items-center bg-base px-4">
-        <div className="max-w-sm rounded-xl border border-border-default bg-surface p-6 text-center shadow-sm">
-          <AlertCircle className="mx-auto h-6 w-6 text-state-error" />
-          <h1 className="mt-3 text-sm font-semibold text-text-primary">
-            {unauthorized ? 'Seans tugadi' : 'Panelga ulanib bo‘lmadi'}
-          </h1>
-          <p className="mt-1 text-xs leading-relaxed text-text-muted">
-            {unauthorized
-              ? 'Kirish sahifasiga o‘tilmoqda…'
-              : 'Internetni tekshirib, qayta urinib ko‘ring.'}
+      <div className="grid min-h-dvh place-items-center px-4">
+        <div className="card max-w-md p-8 text-center">
+          <AlertCircle className="mx-auto h-10 w-10 text-danger" />
+          <h1 className="mt-4 text-xl font-semibold">{unauthorized ? 'Seans tugadi' : 'Panelga ulanib bo‘lmadi'}</h1>
+          <p className="mt-2 text-base text-muted">
+            {unauthorized ? 'Kirish sahifasiga o‘tilmoqda…' : 'Internetni tekshirib, qayta urinib ko‘ring.'}
           </p>
-          {!unauthorized && (
-            <button
-              type="button"
-              onClick={() => refetch()}
-              className="mt-4 rounded-lg bg-accent-primary px-4 py-2 text-xs font-semibold text-white hover:bg-accent-primary-dark"
-            >
-              Qayta urinish
-            </button>
-          )}
+          {!unauthorized && <Button className="mt-6" onClick={() => refetch()}>Qayta urinish</Button>}
         </div>
       </div>
     );
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-base">
-      {/* Desktop Sidebar */}
-      <div className="hidden lg:flex h-full shrink-0">
-        <Sidebar connectionStatus={connectionStatus} />
+    // --app-h is the visible height while the iPhone keyboard is open (lib/pwa.ts).
+    <div className="flex h-[var(--app-h,100dvh)] overflow-hidden">
+      <div className="hidden lg:flex">
+        <Sidebar connectionStatus={status} unanswered={unanswered} />
       </div>
 
-      {/* Mobile Drawer Navigation */}
-      <AnimatePresence>
-        {mobileMenuOpen && (
-          <div className="fixed inset-0 z-50 lg:hidden flex">
-            {/* Backdrop */}
-            <motion.button
-              type="button"
-              aria-label="Menyuni yopish"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setMobileMenuOpen(false)}
-              className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
-            />
-            {/* Slide-over panel */}
-            <motion.div
-              ref={mobilePanelRef}
-              tabIndex={-1}
-              role="dialog"
-              aria-modal="true"
-              aria-label="Boshqaruv paneli menyusi"
-              initial={{ x: -280 }}
-              animate={{ x: 0 }}
-              exit={{ x: -280 }}
-              transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-              className="relative z-10 w-72 h-full shadow-xl"
-            >
-              <Sidebar
-                connectionStatus={connectionStatus}
-                onCloseMobile={() => setMobileMenuOpen(false)}
-              />
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col h-full overflow-hidden">
-        <Navbar onToggleMobileMenu={() => setMobileMenuOpen(!mobileMenuOpen)} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <OfflineBar />
+        {/* The chat is full-screen on phones: it has its own header with a back button. */}
+        <div className={cn(isChat && 'hidden lg:block')}>
+          <Navbar user={user} connection={status} />
+        </div>
         <main
-          className={`flex-1 overflow-y-auto ${
-            isConversationDetail
-              ? 'p-0 sm:p-5 md:p-8'
-              : 'p-2.5 sm:p-5 md:p-8 pb-20 lg:pb-8'
-          }`}
+          ref={mainRef}
+          className={cn(
+            'flex-1 overflow-y-auto overscroll-y-contain',
+            isChat ? 'p-0 lg:p-8 2xl:p-10' : 'pb-32 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-5 sm:px-6 lg:px-10 lg:pb-10 lg:pt-8 2xl:px-14',
+          )}
         >
-          {children}
+          {isChat ? children : <PullToRefresh scrollRef={mainRef} onRefresh={refreshAll}>{children}</PullToRefresh>}
         </main>
       </div>
 
-      {/* Apple-grade Mobile Bottom Tab Bar */}
-      <MobileNav />
+      <MobileNav unanswered={unanswered} user={user} connection={status} />
     </div>
   );
 }
