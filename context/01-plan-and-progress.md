@@ -57,6 +57,7 @@ Success means:
 - **Web**: `/tg` page (1.2 kB) reads the launch data from the URL fragment, signs in, opens `/dashboard`; tells "ready/expand" to Telegram without the 70 kB SDK. The role picker at `/login` is unchanged.
 - **Env**: new `DASHBOARD_URL` on Railway (e.g. `https://feedbackschool.vercel.app`).
 - **Verified**: backend tsc + lint, Jest 56/56 (new: signature valid/forged/other-token/expired, staff-only login, per-chat button, removal on disable); frontend tsc + lint + build; `/tg` checked in the browser against a fake API (no data / refused / success → token stored, redirect). `.claude/launch.json` now uses `pnpm exec` (global `npx` is broken on this PC). **Not verified**: opening the Panel inside real Telegram (needs deploy).
+- **Live** (owner: "Yes, go live"): `DASHBOARD_URL=https://feedbackschool.vercel.app` set on Railway, commit `8d14a24` deployed (`81a0e402`), health green. Telegram reports the Panel button (`web_app` → `/tg`) on all 3 admin chats while the bot-wide menu stays `commands`; forged `initData` gets 401; `/tg` serves 200 on Vercel. Still to do: open the Panel in real Telegram as staff.
 - Phase 8 note: once staff use the Panel, the passwordless role picker at `/login` could be turned off — owner decision.
 
 ### 2026-12-10 · Phase 7: production live on the unified bot
