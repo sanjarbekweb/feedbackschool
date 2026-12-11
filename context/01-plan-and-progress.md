@@ -50,6 +50,13 @@ Success means:
 
 ## Change log (newest first)
 
+### 2026-12-11 · Teachers recognised by the teachers' Telegram group
+- Owner (via a side session): the bot was added to the teachers' group "25-Iqtidorli maktab" (77 members); everyone in it is a teacher and should skip "Siz kimsiz?".
+- **Bot**: `telegram/bot/teacher-group.ts`. When someone with no kind writes, `StudentFlow.requireProfile` asks Telegram `getChatMember(TEACHERS_CHAT_ID, user)`; creator/administrator/member (or restricted but still a member) → saved as `kind = TEACHER`, then only the name is asked. Answers cached 10 min per person (the "no" too); any Telegram error = "no", so the normal question shows. Never overrides a kind already chosen; "✏️ Ma’lumotlarimni o‘zgartirish" still lets a misdetected person pick another kind. These are writers, not STAFF accounts.
+- **Env**: `TEACHERS_CHAT_ID` (Railway). Unset or not a negative group id = off.
+- **Groups**: `SchoolBot` now drops every non-private update up front (`bot.drop`). Checked: the session middleware already did this, so nothing reached a flow from the group before either.
+- **Verified**: backend tsc + lint, Jest 93/93 (new: group update ignored, id parsing, member statuses, cache + error, teacher skips the question, chosen kind kept). **Not verified**: real `getChatMember` against the group (needs the env var and a deploy).
+
 ### 2026-12-11 · Parents and teachers write through the bot too
 - Owner: "teachers and parents can also message through the bot. Don't assume all users are students." Agreed design: the bot asks "Siz kimsiz?" (O‘quvchiman / Ota-onaman / O‘qituvchiman) once. Student: name + class. Parent: own name + child's name + child's class. Teacher: name only. Owner: "good strategy, do it."
 - **DB**: migration `20261211000000_sender_kind` (additive): enum `PersonKind`, `users.kind`, `users.childName`; backfills `kind = STUDENT` for everyone who already gave name and class. Everyone who is not staff stays `role = STUDENT` (access rules unchanged). Not applied to production yet: it runs on the next deploy.

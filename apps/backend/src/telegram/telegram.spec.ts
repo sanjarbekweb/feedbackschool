@@ -5,6 +5,7 @@ import { MessagesService } from '../messages/messages.service';
 import { UsersService } from '../users/users.service';
 import { SchoolBot } from './bot/school.bot';
 import { PanelButton } from './bot/panel-button';
+import { TeacherGroup } from './bot/teacher-group';
 import { BotState } from './types/session';
 
 describe('Unified school bot', () => {
@@ -13,6 +14,7 @@ describe('Unified school bot', () => {
   let messagesService: jest.Mocked<MessagesService>;
   let usersService: jest.Mocked<UsersService>;
   let panel: jest.Mocked<PanelButton>;
+  let teachers: { isTeacher: jest.Mock };
 
   const fakeCtx = (id: number, extra: Record<string, unknown> = {}): any => ({
     from: { id, first_name: 'Test' },
@@ -40,7 +42,54 @@ describe('Unified school bot', () => {
       saveBotSession: jest.fn().mockResolvedValue(undefined),
     } as any;
     panel = { show: jest.fn().mockResolvedValue(undefined), hide: jest.fn().mockResolvedValue(undefined), isEnabled: true } as any;
-    schoolBot = new SchoolBot(new Bot<Context>('123456:dummy-token'), conversationsService, messagesService, usersService, panel);
+    teachers = { isTeacher: jest.fn().mockResolvedValue(false) };
+    schoolBot = new SchoolBot(new Bot<Context>('123456:dummy-token'), conversationsService, messagesService, usersService, panel, teachers as any);
+  });
+
+  describe('group chats', () => {
+    const update = (chat: Record<string, unknown>) => ({
+      update_id: 1,
+      message: { message_id: 1, date: 0, chat, from: { id: 55, is_bot: false, first_name: 'T' }, new_chat_members: [{ id: 56, is_bot: false, first_name: 'N' }] },
+    });
+
+    it('ignores everything from a group, e.g. someone joining the teachers group', async () => {
+      const bot = schoolBot.bot;
+      bot.botInfo = { id: 1, is_bot: true, first_name: 'Bot', username: 'test_bot' } as any;
+      const send = jest.fn().mockResolvedValue({ message_id: 2 });
+      bot.api.config.use((_prev, method, payload) => send(method, payload));
+      await bot.handleUpdate(update({ id: -1001, type: 'supergroup', title: 'Teachers' }) as any);
+      expect(send).not.toHaveBeenCalled();
+      expect(usersService.findByTelegramId).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('teachers group (TEACHERS_CHAT_ID)', () => {
+    const api = (status: string, extra: Record<string, unknown> = {}) =>
+      ({ getChatMember: jest.fn().mockResolvedValue({ status, ...extra }) }) as any;
+
+    it('is off unless a group id is set', async () => {
+      const off = new TeacherGroup(api('member'));
+      expect(off.isEnabled).toBe(false);
+      expect(await off.isTeacher(1)).toBe(false);
+      expect(new TeacherGroup(api('member'), '12345').isEnabled).toBe(false);
+      expect(new TeacherGroup(api('member'), '-1001782414265').chatId).toBe(-1001782414265);
+    });
+
+    it('counts members, admins and the owner; not people who left or were removed', async () => {
+      for (const s of ['member', 'administrator', 'creator']) expect(await new TeacherGroup(api(s), '-100').isTeacher(1)).toBe(true);
+      expect(await new TeacherGroup(api('restricted', { is_member: true }), '-100').isTeacher(1)).toBe(true);
+      for (const s of ['left', 'kicked']) expect(await new TeacherGroup(api(s), '-100').isTeacher(1)).toBe(false);
+    });
+
+    it('asks Telegram once per person in 10 minutes, and says "no" on errors', async () => {
+      const a = api('member');
+      const g = new TeacherGroup(a, '-100');
+      await g.isTeacher(1);
+      await g.isTeacher(1);
+      expect(a.getChatMember).toHaveBeenCalledTimes(1);
+      const broken = new TeacherGroup({ getChatMember: jest.fn().mockRejectedValue(new Error('403')) } as any, '-100');
+      expect(await broken.isTeacher(1)).toBe(false);
+    });
   });
 
   describe('Panel button (dashboard inside Telegram)', () => {
@@ -228,6 +277,26 @@ describe('Unified school bot', () => {
       expect(usersService.updateStudentProfile).not.toHaveBeenCalled();
       expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('7-B'), expect.any(Object));
       expect(schoolBot.kit.session(ID).state).toBe(BotState.AWAITING_CLASS);
+    });
+
+    it('a member of the teachers group skips "Siz kimsiz?" and is asked only the name', async () => {
+      remember();
+      teachers.isTeacher.mockResolvedValue(true);
+      const ctx = fakeCtx(ID);
+      await flow().sendRecipients(ctx);
+      expect(usersService.updateStudentProfile).toHaveBeenCalledWith(String(ID), {
+        kind: PersonKind.TEACHER, childName: null, className: null,
+      });
+      expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('Ismingiz'), expect.any(Object));
+      expect(schoolBot.kit.session(ID).state).toBe(BotState.AWAITING_NAME);
+    });
+
+    it('does not override a kind the person already chose', async () => {
+      remember({ kind: PersonKind.PARENT, fullName: 'D K', childName: 'A K', className: '7-B' });
+      teachers.isTeacher.mockResolvedValue(true);
+      await flow().sendRecipients(fakeCtx(ID));
+      expect(teachers.isTeacher).not.toHaveBeenCalled();
+      expect(usersService.updateStudentProfile).not.toHaveBeenCalled();
     });
 
     it('editing starts from "Siz kimsiz?" and re-asks every question', async () => {

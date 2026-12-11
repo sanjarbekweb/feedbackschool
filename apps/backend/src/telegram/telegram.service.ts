@@ -10,6 +10,7 @@ import { UsersService } from '../users/users.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SchoolBot } from './bot/school.bot';
 import { PanelButton } from './bot/panel-button';
+import { TeacherGroup } from './bot/teacher-group';
 
 type WebhookHandler = (request: Request, response: Response) => unknown;
 
@@ -103,7 +104,8 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       bot.api.config.use(autoRetry({ maxRetryAttempts: 3, maxDelaySeconds: 10 }));
       bot.catch((err) => this.handleBotError(err));
       const panel = new PanelButton(bot.api, this.config.get<string>('DASHBOARD_URL'));
-      new SchoolBot(bot, this.conversationsService, this.messagesService, this.usersService, panel);
+      const teachers = new TeacherGroup(bot.api, this.config.get<string>('TEACHERS_CHAT_ID'));
+      new SchoolBot(bot, this.conversationsService, this.messagesService, this.usersService, panel, teachers);
       this.bot = bot;
       void this.setCommands(bot);
       void this.syncPanelButtons(panel);

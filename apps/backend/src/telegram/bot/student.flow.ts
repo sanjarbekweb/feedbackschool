@@ -6,6 +6,7 @@ import { MessagesService } from '../../messages/messages.service';
 import { UsersService } from '../../users/users.service';
 import { BotSession, BotState } from '../types/session';
 import { BotKit, escapeHtml } from './kit';
+import { TeacherGroup } from './teacher-group';
 import { BTN, CATEGORY, COMMON, LEGACY_BTN, ROLE_ORDER, S, category, roleLabel, studentStatus, when } from './texts';
 import {
   PersonProfile, ProfileStep, describePerson, kindOf, missingStep, parseClassName, parseFullName, profileSteps, stepAfter,
@@ -25,6 +26,7 @@ export class StudentFlow {
     private readonly conversationsService: ConversationsService,
     private readonly messagesService: MessagesService,
     private readonly usersService: UsersService,
+    private readonly teachers?: TeacherGroup,
   ) {}
 
   register(c: Composer<Context>) {
@@ -129,7 +131,13 @@ export class StudentFlow {
 
   /** True when staff know who this is; otherwise asks the first missing question and remembers what to do next. */
   private async requireProfile(ctx: Context, after: NonNullable<BotSession['afterProfile']>) {
-    const user = await this.student(ctx);
+    let user: PersonProfile = await this.student(ctx);
+    // Members of the teachers' group are teachers: skip "Siz kimsiz?". They can still change it in Yordam.
+    if (!kindOf(user) && (await this.teachers?.isTeacher(ctx.from!.id))) {
+      user = await this.usersService.updateStudentProfile(String(ctx.from!.id), {
+        kind: PersonKind.TEACHER, childName: null, className: null,
+      });
+    }
     const step = missingStep(user);
     if (!step) return true;
     this.kit.patch(ctx.from!.id, { afterProfile: after });

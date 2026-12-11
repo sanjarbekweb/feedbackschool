@@ -6,6 +6,7 @@ import { UsersService } from '../../users/users.service';
 import { StaffReplyNotice, StaffCaseNotice } from '../../notifications/notifications.service';
 import { BotKit, escapeHtml } from './kit';
 import { PanelButton } from './panel-button';
+import { TeacherGroup } from './teacher-group';
 import { StaffContext, StaffFlow } from './staff.flow';
 import { StudentFlow } from './student.flow';
 import { BTN, COMMON, S, T, category, preview, roleLabel } from './texts';
@@ -28,13 +29,16 @@ export class SchoolBot {
     messagesService: MessagesService,
     private readonly usersService: UsersService,
     readonly panel = new PanelButton(bot.api),
+    teachers = new TeacherGroup(bot.api),
   ) {
     this.kit = new BotKit(usersService);
-    this.student = new StudentFlow(this.kit, conversationsService, messagesService, usersService);
+    this.student = new StudentFlow(this.kit, conversationsService, messagesService, usersService, teachers);
     this.staff = new StaffFlow(this.kit, conversationsService, messagesService, usersService, panel);
 
-    // Group chats are ignored entirely: the bot is a private help line.
-    bot.chatType('private').command('id', (ctx) => ctx.reply(COMMON.myId(ctx.from.id), { parse_mode: 'HTML' }));
+    // Group chats are ignored entirely: the bot is a private help line. It sits in the teachers' group only so
+    // it may ask Telegram who is a member. (The session middleware drops group updates too; this states it up front.)
+    bot.drop((ctx) => ctx.chat?.type !== 'private');
+    bot.command('id', (ctx) => ctx.reply(COMMON.myId(ctx.from!.id), { parse_mode: 'HTML' }));
     bot.use(this.kit.middleware());
     bot.use((ctx, next) => this.identify(ctx, next));
     this.staff.register(bot.filter((ctx) => Boolean((ctx as StaffContext).staffUser)));
