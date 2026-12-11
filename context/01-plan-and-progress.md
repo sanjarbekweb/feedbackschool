@@ -40,6 +40,8 @@ Success means:
 - [x] Vercel (project `feedbackschool`): `NEXT_PUBLIC_API_URL` → Railway; `NEXT_PUBLIC_BOT_USERNAME=feedbackschool25bot` added (Production + Preview), production rebuilt.
 - [ ] Smoke test with real people: student writes → staff gets notification → staff replies → student sees reply text in the notification. **Owner** (needs real Telegram accounts).
 - [ ] Railway CLI warns that `railway.json` (Config as Code) is deprecated in favour of `.railway/railway.ts`; deploys still use the Dockerfile today. Migrate before Railway stops reading it.
+  - [x] `.railway/railway.ts` written (2026-12-11), same build, healthcheck and restart policy as `railway.json`; variables unmanaged.
+  - [ ] ⛔ **Owner:** add the `railway` npm SDK at the repo root (`pnpm add -Dw railway`, changes `package.json` + lockfile) so `railway config plan` can run; review the plan; `railway config apply`; deploy; check `/api/health`; then delete `railway.json` (not before: the builder still reads it from the repo root). Railway stops reading legacy config on 2027-01-01.
 
 ## Rules for working through the plan
 - One phase at a time; finish, verify, record, then move on.
@@ -49,6 +51,13 @@ Success means:
 ---
 
 ## Change log (newest first)
+
+### 2026-12-11 · Railway config moved to `.railway/railway.ts`
+- Railway CLI 5.71.0 warns that Config as Code (`railway.json`) is deprecated; legacy files stop being read on 2027-01-01.
+- Ran `railway config migrate --apply --variables unmanaged` (writes a file only; nothing changed on Railway). Generated `.railway/railway.ts` for service `feedbackschool` (project `exquisite-magic`): Dockerfile build, healthcheck `/api/health`, timeout 120, one replica in `sfo` (read from the live service), GitHub source `main`.
+- The migrate command dropped the restart policy; added by hand from the SDK types (`railway` npm 3.22.0): `deploy: { restartPolicyType: "ON_FAILURE", restartPolicyMaxRetries: 5 }`. No start command on purpose: the Dockerfile `CMD` (migrate → provision admin → API) stays the start. Env vars untouched (`variables: { managed: false }`).
+- `railway.json` kept: `railway config migrate status` shows no stored Config File path, so the builder reads `railway.json` from the repo root until it is deleted. Deleting it before `railway config apply` would lose the restart policy and healthcheck on the next deploy.
+- **Not verified**: `railway config plan` (needs the `railway` npm SDK in the repo, an owner decision since it changes the lockfile the Docker build uses). Nothing applied, deployed, committed or pushed.
 
 ### 2026-12-11 · Teachers recognised by the teachers' Telegram group
 - Owner (via a side session): the bot was added to the teachers' group "25-Iqtidorli maktab" (77 members); everyone in it is a teacher and should skip "Siz kimsiz?".

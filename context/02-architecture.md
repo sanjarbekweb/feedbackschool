@@ -69,7 +69,7 @@ Active staff get a per-chat menu button "Panel" (`telegram/bot/panel-button.ts`,
 | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_BOT_USERNAME` | Frontend. |
 
 ## Hosting
-- Backend: Railway (Docker, `railway.json`). Plan active since 2026-12-10; deploy steps in Phase 7 of `01-plan-and-progress.md`.
+- Backend: Railway (Docker). Service config lives in `.railway/railway.ts` (Railway IaC, variables unmanaged): Dockerfile build, healthcheck `/api/health` (120 s), restart `ON_FAILURE` × 5, start = Dockerfile `CMD`. `railway.json` holds the same settings and stays until `railway config apply` has run (see Phase 7); Railway stops reading it on 2027-01-01. Plan active since 2026-12-10; deploy steps in Phase 7 of `01-plan-and-progress.md`.
 - Frontend: Vercel, root `apps/frontend`.
 
 ## Scaling assumptions
