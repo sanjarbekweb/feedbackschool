@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
-import { BarChart3, CheckCircle2, ChevronRight, Clock, Inbox, LogOut, Menu, Moon, RefreshCw, Settings, Type, Users } from 'lucide-react';
+import { BarChart3, CheckCircle2, ChevronRight, Clock, Inbox, LogOut, Menu, Moon, Settings, Type, Users } from 'lucide-react';
 import { CurrentUser } from '@psychology/types';
 import { useLogout } from '@/lib/api';
 import { haptic } from '@/lib/pwa';
@@ -189,10 +189,6 @@ function MoreSheet({ open, onClose, user, connection }: { open: boolean; onClose
             <InstallCard className="mx-4 mt-4" />
 
             <div className="mt-2">
-              <button type="button" onClick={logout} className={row}>
-                <RefreshCw className="h-6 w-6 shrink-0 text-fg-2" />
-                Rolni almashtirish
-              </button>
               <button type="button" onClick={logout} className={cn(row, 'text-danger')}>
                 <LogOut className="h-6 w-6 shrink-0" />
                 Chiqish

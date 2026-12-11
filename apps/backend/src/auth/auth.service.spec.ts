@@ -128,60 +128,6 @@ describe('AuthService', () => {
     ).rejects.toThrow(UnauthorizedException);
   });
 
-  describe('roleLogin', () => {
-    it('authenticates a role user and creates if not existing', async () => {
-      prisma.staffRole.upsert.mockResolvedValue({ id: 'principal', name: 'Direktor', isActive: true });
-      prisma.user.findFirst.mockResolvedValue(null);
-      prisma.user.create.mockResolvedValue({
-        id: 'principal-uuid',
-        telegramId: null,
-        email: 'principal@maktab.uz',
-        role: UserRole.STAFF,
-        staffRoleId: 'principal',
-        displayName: 'Direktor',
-        studentIdentifier: null,
-        credentialVersion: 1,
-        isActive: true,
-      });
-
-      const res = await service.roleLogin('principal');
-
-      expect(res.user.role).toBe(UserRole.STAFF);
-      expect(res.user.staffRoleId).toBe('principal');
-      expect(res.token).toBe('mock-jwt-token');
-      expect(auditService.record).toHaveBeenCalledWith(
-        expect.objectContaining({ action: 'STAFF_ROLE_LOGIN' }),
-      );
-    });
-
-    it('authenticates a new counselor role user', async () => {
-      prisma.staffRole.upsert.mockResolvedValue({ id: 'counselor', name: 'Maktab maslahatchi', isActive: true });
-      prisma.user.findFirst.mockResolvedValue(null);
-      prisma.user.create.mockResolvedValue({
-        id: 'counselor-uuid',
-        telegramId: null,
-        email: 'counselor@maktab.uz',
-        role: UserRole.STAFF,
-        staffRoleId: 'counselor',
-        displayName: 'Maktab maslahatchi',
-        studentIdentifier: null,
-        credentialVersion: 1,
-        isActive: true,
-      });
-
-      const res = await service.roleLogin('counselor');
-
-      expect(res.user.role).toBe(UserRole.STAFF);
-      expect(res.user.staffRoleId).toBe('counselor');
-      expect(res.user.displayName).toBe('Maktab maslahatchi');
-      expect(res.token).toBe('mock-jwt-token');
-    });
-
-    it('rejects an invalid role string', async () => {
-      await expect(service.roleLogin('invalid' as any)).rejects.toThrow(UnauthorizedException);
-    });
-  });
-
   describe('telegramLogin (dashboard opened inside the bot)', () => {
     const staff = { id: 'st-1', telegramId: '4242', email: null, role: UserRole.STAFF, staffRoleId: 'psychologist', displayName: 'Psixolog', isActive: true, credentialVersion: 3, studentIdentifier: null };
 

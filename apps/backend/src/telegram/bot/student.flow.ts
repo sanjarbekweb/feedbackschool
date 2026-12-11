@@ -380,7 +380,6 @@ export class StudentFlow {
             category: selectedCategory || ConversationCategory.GENERAL,
             initialMessage,
           },
-          undefined,
           updateId === undefined ? undefined : `bot:${updateId}`,
         ),
       S.sent(activeLabel ?? (await this.recipient(recipientRoleId))),

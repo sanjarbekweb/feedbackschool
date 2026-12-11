@@ -1,12 +1,11 @@
 'use client';
 
 import React from 'react';
-import { Moon, RefreshCw, Sun } from 'lucide-react';
+import { Moon, Sun } from 'lucide-react';
 import { CurrentUser } from '@psychology/types';
 import { useTheme } from '@/components/theme-provider';
 import { CONNECTION, roleOf } from '@/components/sidebar';
 import { TextSizeButton } from '@/components/text-size-control';
-import { useLogout } from '@/lib/api';
 import { ConnectionStatus } from '@/lib/sse';
 import { cn } from '@/lib/utils';
 
@@ -16,7 +15,6 @@ import { cn } from '@/lib/utils';
  */
 export function Navbar({ user, connection }: { user: CurrentUser; connection: ConnectionStatus }) {
   const { theme, toggleTheme } = useTheme();
-  const logout = useLogout();
   const role = roleOf(user);
   const RoleIcon = role.icon;
   const conn = CONNECTION[connection];
@@ -45,10 +43,6 @@ export function Navbar({ user, connection }: { user: CurrentUser; connection: Co
 
         <div className="flex items-center gap-2">
           <TextSizeButton />
-          <button type="button" onClick={logout} className="hidden h-11 items-center gap-2 rounded-xl border border-line px-4 text-[0.9375rem] font-semibold text-fg-2 transition hover:bg-surface-2 hover:text-fg lg:flex">
-            <RefreshCw className="h-5 w-5" />
-            Rolni almashtirish
-          </button>
           <button type="button" onClick={toggleTheme} className={cn(iconBtn, 'hidden lg:grid')} aria-label={theme === 'dark' ? 'Yorug‘ rejim' : 'Qorong‘i rejim'}>
             {theme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
           </button>

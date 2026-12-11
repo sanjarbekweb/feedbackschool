@@ -31,10 +31,10 @@ Success means:
 | 5a | Installable app (PWA) + phone-first staff panel | ✅ (real iPhone/Android install not yet tried) |
 | 6 | Run the bot locally against a test token and test DB, end-to-end | ⏳ needs a test bot token from the owner |
 | 7 | Railway: owner buys Hobby plan → deploy, set `BOT_TOKEN`, webhook, migrations | 🔄 plan paid 2026-12-10 |
-| 8 | Security: PIN per role on dashboard login (currently passwordless) | 💡 owner decision |
+| 8 | Security: no passwordless dashboard login | ✅ role picker removed 2026-12-11 (Panel in the bot, or email + password) |
 
 ### Phase 7 checklist (owner confirmed the Railway plan is paid, 2026-12-10)
-- [x] Railway service env: `BOT_TOKEN` (= the old student bot token), `STAFF_BOT_TOKEN` and `STUDENT_BOT_TOKEN` removed; webhook, DB and JWT vars kept. `CORS_ORIGIN` is unset on purpose: `main.ts` already allows `*.vercel.app`.
+- [x] Railway service env: `BOT_TOKEN` (= the old student bot token), `STAFF_BOT_TOKEN` and `STUDENT_BOT_TOKEN` removed; webhook, DB and JWT vars kept. `CORS_ORIGIN` is unset on purpose: since 2026-12-11 the API allows exactly the `DASHBOARD_URL` origin (`https://feedbackschool.vercel.app`); the old `*.vercel.app` wildcard is gone.
 - [x] Deploy; `/api/health` green, logs show `bot webhook registered at …/api/telegram/bot`, migrations applied.
 - [x] Old staff bot (@staff25botfeedbackbot): `deleteWebhook` done. **Owner:** tell staff to use @feedbackschool25bot (optionally revoke the old token in @BotFather).
 - [x] Vercel (project `feedbackschool`): `NEXT_PUBLIC_API_URL` → Railway; `NEXT_PUBLIC_BOT_USERNAME=feedbackschool25bot` added (Production + Preview), production rebuilt.
@@ -51,6 +51,15 @@ Success means:
 ---
 
 ## Change log (newest first)
+
+### 2026-12-11 · Security: three critical holes closed (from the full-project review)
+- **Owner:** "Yes, fix them" (after the review listed them as critical).
+- **1. Passwordless staff login removed.** `POST /api/auth/role-login` gave anyone on the internet a staff token for any role (read every case with names, reply to students through the bot as that role, close cases), and signed them in as an arbitrary real staff account. Endpoint, `AuthService.roleLogin` and `RoleLoginDto` deleted; the role constants moved to `auth/staff-roles.ts`. Staff sign in with the bot's "Panel" button (Telegram-signed) or, on a computer, email + password (`POST /api/auth/login`, given by the admin in Sozlamalar). `/login` now shows a link to the bot and the email/password form; the "Rolni almashtirish" buttons (navbar, Ko‘proq sheet) are gone, "Chiqish" stays. Email login now also returns `staffRoleId` and `displayName`.
+- **2. `POST /api/conversations` removed.** Any staff token (including one from #1) could open a case in the name of any Telegram ID and then make the bot message that person. The dashboard never used it; students cannot use the REST API. `ConversationsService.createConversation(dto, sourceKey)` is now bot-only and always takes the sender's Telegram ID.
+- **3. CORS/CSRF: exact origins only.** Any `*.vercel.app` site was allowed with credentials, so a page anyone can publish could read the API with a staff member's cookie. Now `common/allowed-origins.ts`: `CORS_ORIGIN` entries + the `DASHBOARD_URL` origin; localhost only outside production. Railway needs no env change (`DASHBOARD_URL` is already the dashboard). Vercel *preview* deployments can no longer call the production API (add them to `CORS_ORIGIN` if ever needed).
+- Tests: auth routes contain no `role-login`; conversations controller has no POST; origin policy (dashboard allowed, other vercel.app / look-alike / localhost-in-production refused, no-Origin allowed, list parsing, dev localhost). Checks: types build, backend tsc + lint + Jest 107/107, frontend tsc + lint + build (`/login` 4.07 kB). Browser (fake API, 375 px and desktop): `/login` shows the bot link and form, posts to `/api/auth/login`, error shown, no overflow. **Not verified**: against the real API (local `.env` points at the real bot and DB, rule 12). Nothing committed or deployed.
+- **Owner, after deploy:** tokens already issued by role-login stay valid up to 24 h. To end them at once, rotate `JWT_SECRET` on Railway (everyone signs in again; staff just reopen Panel). The placeholder accounts role-login created (`<role>@maktab.uz`, no password, no Telegram) can no longer sign in; delete or keep them (owner's call, rule 14).
+- Still open from the review (not done here): token in the SSE URL is written to request logs; token also kept in `localStorage`; admin provisioning logs the admin out on every deploy; no way to demote an admin; no per-user rate limit in the bot; dead notification jobs dropped silently.
 
 ### 2026-12-11 · Staff can write as a parent (design A, owner's pick)
 - **Why:** staff are often parents of students. Before this, an active staff account always got the staff screens: no way to write, and the `student:*` buttons on replies to their own earlier parent cases were silently dropped.
@@ -159,4 +168,4 @@ See `context/archive/PLAN-2026-11-overhaul.md`: shared bot base, notification ou
 ## Open questions for the owner
 1. Test bot token + test database for Phase 6 (the local `.env` points at the real bot and real DB, so it is not started automatically).
 2. Should the student's lock-screen preview show the reply text? Currently yes (owner asked for the easiest possible reading). Switch off by setting `INCLUDE_REPLY_IN_NOTIFICATION = false` in `apps/backend/src/notifications/notifications.service.ts`.
-3. Dashboard role login is passwordless — add a PIN per role? (Phase 8)
+3. ~~Dashboard role login is passwordless~~ Resolved 2026-12-11: the role picker is removed (owner: "Yes, fix them").

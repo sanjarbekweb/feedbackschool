@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
-import { STAFF_ROLES } from '../auth/dto/role-login.dto';
+import { STAFF_ROLES } from '../auth/staff-roles';
 
 const TRANSIENT_TX_CODES = new Set(['P2024', 'P2028', 'P2034']);
 

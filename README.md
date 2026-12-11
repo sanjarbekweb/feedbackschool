@@ -82,7 +82,7 @@ pnpm test
 4. Configure required environment variables:
    - `NODE_ENV=production`
    - `JWT_SECRET` (generate using `openssl rand -base64 32`)
-   - `CORS_ORIGIN` (your Vercel frontend URL, e.g. `https://feedbackschool.vercel.app`)
+   - `DASHBOARD_URL` (your Vercel frontend URL, e.g. `https://feedbackschool.vercel.app`; the only browser origin the API trusts, plus any exact origins in `CORS_ORIGIN`)
    - `BOT_TOKEN` (the one school bot, from @BotFather; `STUDENT_BOT_TOKEN` is read as a fallback)
    - `ADMIN_TELEGRAM_IDS` (optional comma-separated, explicitly approved IDs;
      there is no default administrator ID)

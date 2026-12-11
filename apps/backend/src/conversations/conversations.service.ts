@@ -47,30 +47,12 @@ export class ConversationsService {
   }
 
   /**
-   * Creates a new conversation case with an initial message.
-   * Shared by Student Telegram Bot and REST API.
+   * Creates a new conversation case with an initial message, for the person writing through the bot.
+   * Only the bot calls this: `studentTelegramId` is the sender Telegram vouched for. There is deliberately
+   * no REST endpoint, so nobody can open a case in someone else's name (review 2026-12-11).
    */
-  async createConversation(
-    dto: CreateConversationDto,
-    creator?: CurrentUser,
-    sourceKey?: string,
-  ) {
-    let studentUser;
-
-    if (creator?.role === UserRole.STUDENT && dto.studentTelegramId && dto.studentTelegramId !== creator.telegramId) {
-      throw new BadRequestException("Boshqa o‘quvchi nomidan yozib bo‘lmaydi.");
-    }
-    if (dto.studentTelegramId) {
-      studentUser = await this.usersService.getOrCreateStudent(dto.studentTelegramId);
-    } else if (creator && creator.role === UserRole.STUDENT) {
-      studentUser = await this.usersService.findById(creator.id);
-    } else {
-      throw new BadRequestException('O‘quvchi hisobi kerak.');
-    }
-
-    if (!studentUser) {
-      throw new NotFoundException('O‘quvchi topilmadi.');
-    }
+  async createConversation(dto: CreateConversationDto & { studentTelegramId: string }, sourceKey?: string) {
+    const studentUser = await this.usersService.getOrCreateStudent(dto.studentTelegramId);
 
     if (!dto.initialMessage.trim() || dto.initialMessage.length > 4000) throw new BadRequestException('Xabar 1–4000 belgidan iborat bo‘lsin.');
     if (sourceKey) {

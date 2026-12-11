@@ -6,7 +6,7 @@
  Student ─┐
  Parent  ─┤                                        ┌─► Dashboard (Next.js, Vercel)
  Teacher ─┼─► ONE Telegram bot ─► NestJS API ◄─────┤      TanStack Query + SSE
- Director ┘   (grammY, SchoolBot)   │   ▲          └── staff log in by role
+ Director ┘   (grammY, SchoolBot)   │   ▲          └── staff: Panel in bot or email
                                     ▼   │
                        PostgreSQL (Prisma) ── in-memory tag cache (30–60 s)
         users · conversations · messages · notification_jobs (outbox) · bot_sessions · audit_logs
@@ -66,7 +66,8 @@ Active staff get a per-chat menu button "Panel" (`telegram/bot/panel-button.ts`,
 | `ADMIN_TELEGRAM_IDS` | Comma-separated IDs synced as ADMIN on start. |
 | `TELEGRAM_MODE`, `TELEGRAM_WEBHOOK_URL`, `TELEGRAM_WEBHOOK_SECRET` | Transport. |
 | `DATABASE_URL`, `DIRECT_URL` | Postgres (pooler / direct for migrations). |
-| `JWT_SECRET`, `CORS_ORIGIN` | Dashboard auth. |
+| `JWT_SECRET` | Dashboard auth (JWT, 24 h). |
+| `CORS_ORIGIN` | Extra browser origins allowed to call the API with the staff session, comma-separated, exact. The `DASHBOARD_URL` origin is always allowed; localhost only outside production (`common/allowed-origins.ts`). Never a wildcard. |
 | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_BOT_USERNAME` | Frontend. |
 
 ## Hosting

@@ -2,11 +2,14 @@
 
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowLeft, ArrowRight, Loader2, Lock, MessageCircleHeart, Moon, ShieldCheck, Sun, Zap } from 'lucide-react';
+import { ArrowLeft, Loader2, Lock, MessageCircleHeart, Moon, Send, ShieldCheck, Sun, Zap } from 'lucide-react';
 import { ApiError, apiClient, setAuthToken } from '@/lib/api';
-import { ROLES } from '@/lib/labels';
 import { useTheme } from '@/components/theme-provider';
-import { Alert } from '@/components/ui';
+import { Alert, buttonClass } from '@/components/ui';
+import { cn } from '@/lib/utils';
+
+const BOT = process.env.NEXT_PUBLIC_BOT_USERNAME?.replace(/^@/, '');
+const BOT_URL = BOT ? `https://t.me/${BOT}` : null;
 
 const POINTS = [
   { icon: ShieldCheck, title: 'Ochiq', text: 'Har bir murojaatda kim yozgani ko‘rinadi: o‘quvchi, ota-ona yoki o‘qituvchi.' },
@@ -16,19 +19,23 @@ const POINTS = [
 
 export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const { theme, toggleTheme } = useTheme();
 
-  const login = async (roleId: string) => {
+  // The passwordless role picker was removed (2026-12-11): anyone could sign in as staff with it.
+  const login = async (event: React.FormEvent) => {
+    event.preventDefault();
     setError(null);
-    setLoading(roleId);
+    setLoading(true);
     try {
-      const res = await apiClient<{ token?: string }>('/api/auth/role-login', { method: 'POST', body: JSON.stringify({ roleId }) });
+      const res = await apiClient<{ token?: string }>('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
       if (res?.token) setAuthToken(res.token);
       window.location.href = '/dashboard';
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Ulanib bo‘lmadi. Qayta urinib ko‘ring.');
-      setLoading(null);
+      setLoading(false);
     }
   };
 
@@ -78,34 +85,30 @@ export default function LoginPage() {
             <ArrowLeft className="h-5 w-5" /> Bosh sahifa
           </a>
           <h1 className="text-[2rem] font-bold leading-tight sm:text-[2.5rem]">Xodimlar paneli</h1>
-          <p className="mt-2 text-lg text-muted">Lavozimingizni tanlang. Siz faqat o‘zingizga yozilgan xabarlarni ko‘rasiz.</p>
+          <p className="mt-2 text-lg text-muted">Panel Telegram botidagi “Panel” tugmasi orqali ochiladi va sizni o‘zi tanib oladi.</p>
 
-          {error && <div className="mt-6"><Alert>{error}</Alert></div>}
+          {BOT_URL && (
+            <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className={cn(buttonClass('primary', 'lg'), 'mt-8 w-full')}>
+              <Send className="h-5 w-5 shrink-0" /> <span className="min-w-0 truncate">Botni ochish: @{BOT}</span>
+            </a>
+          )}
 
-          <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-3">
-            {ROLES.map(({ id, label, description, icon: Icon }) => (
-              <button
-                key={id}
-                type="button"
-                disabled={Boolean(loading)}
-                onClick={() => login(id)}
-                className="group flex items-center gap-4 rounded-2xl border border-line bg-surface p-4 text-left transition hover:border-accent hover:shadow-lg hover:shadow-accent/10 active:scale-[0.99] sm:p-5"
-              >
-                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-fg transition group-hover:bg-accent group-hover:text-on-accent sm:h-14 sm:w-14">
-                  <Icon className="h-6 w-6" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-lg font-semibold text-fg">{label}</span>
-                  <span className="block truncate text-[0.9375rem] text-muted">{description}</span>
-                </span>
-                {loading === id ? (
-                  <Loader2 className="h-6 w-6 animate-spin text-accent" />
-                ) : (
-                  <ArrowRight className="h-6 w-6 text-muted transition group-hover:translate-x-1 group-hover:text-accent" />
-                )}
-              </button>
-            ))}
-          </div>
+          <form onSubmit={login} className="mt-10 space-y-4 border-t border-line pt-8">
+            <p className="text-base font-semibold text-fg">Kompyuterdan: pochta va parol bilan</p>
+            {error && <Alert>{error}</Alert>}
+            <label className="block">
+              <span className="mb-1.5 block text-[0.9375rem] font-medium text-fg-2">Elektron pochta</span>
+              <input className="field" type="email" autoComplete="username" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-[0.9375rem] font-medium text-fg-2">Parol</span>
+              <input className="field" type="password" autoComplete="current-password" required minLength={8} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} />
+            </label>
+            <button type="submit" disabled={loading} className={cn(buttonClass('secondary', 'lg'), 'w-full')}>
+              {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : null} Kirish
+            </button>
+            <p className="text-[0.9375rem] text-muted">Pochta va parolni administrator Sozlamalarda beradi.</p>
+          </form>
 
           <p className="mt-8 flex items-start gap-2 text-[0.9375rem] text-muted">
             <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-accent" />

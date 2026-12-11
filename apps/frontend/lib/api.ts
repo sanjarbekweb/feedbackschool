@@ -131,7 +131,7 @@ export const useCurrentUser = () =>
 export const useStatistics = () =>
   useQuery({ queryKey: ['statistics'], queryFn: () => apiClient<DashboardStatistics>('/api/statistics'), staleTime: 15_000 });
 
-/** Signs out (server cookie + local token + cache) and returns to role selection. */
+/** Signs out (server cookie + local token + cache) and returns to the sign-in page. */
 export function useLogout() {
   const router = useRouter();
   const queryClient = useQueryClient();

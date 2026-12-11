@@ -1,17 +1,13 @@
 import {
   Controller,
   Get,
-  Post,
   Patch,
   Param,
   Body,
   Query,
   UseGuards,
-  HttpCode,
-  HttpStatus,
 } from '@nestjs/common';
 import { ConversationsService } from './conversations.service';
-import { CreateConversationDto } from './dto/create-conversation.dto';
 import { UpdateConversationDto } from './dto/update-conversation.dto';
 import { ConversationFilterDto } from './dto/conversation-filter.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
@@ -65,19 +61,6 @@ export class ConversationsController {
   async findOne(@Param('id') id: string): Promise<ApiResponse<ConversationDetail>> {
     const { studentId: _studentId, ...conversation } =
       await this.conversationsService.findOne(id);
-    return {
-      success: true,
-      data: conversation,
-    };
-  }
-
-  @Post()
-  @HttpCode(HttpStatus.CREATED)
-  async create(
-    @Body() dto: CreateConversationDto,
-    @CurrentUser() user: CurrentUserType,
-  ): Promise<ApiResponse<Conversation>> {
-    const conversation = await this.conversationsService.createConversation(dto, user);
     return {
       success: true,
       data: conversation,

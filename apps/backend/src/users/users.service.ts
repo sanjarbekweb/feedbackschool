@@ -4,7 +4,7 @@ import * as bcrypt from 'bcryptjs';
 import { CurrentUser } from '@psychology/types';
 import { conversationScope } from '../common/conversation-access';
 import { CreateStaffDto } from './staff.dto';
-import { VALID_ROLE_IDS } from '../auth/dto/role-login.dto';
+import { VALID_ROLE_IDS } from '../auth/staff-roles';
 import { Injectable, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { PaginatedResponse, PersonKind, StudentDirectoryItem, UserRole } from '@psychology/types';
 import { PrismaService } from '../database/prisma.service';

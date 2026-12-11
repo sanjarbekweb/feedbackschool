@@ -17,6 +17,9 @@ Break one of these only with the owner's written OK, recorded in `01-plan-and-pr
 9. All user text is HTML-escaped before it is sent with `parse_mode: HTML`.
 10. Webhooks require `TELEGRAM_WEBHOOK_SECRET`; the endpoint ignores requests without it.
 10b. The dashboard "Panel" menu button is set per staff chat only, never as the bot's global menu button. Telegram sign-in trusts only `initData` whose HMAC checks out against the bot token.
+10c. Staff sign in only in ways that prove who they are: Telegram `initData` (Panel button) or email + password. No passwordless or role-picker login, ever (removed 2026-12-11).
+10d. Cases are opened only by the person writing, through the bot. There is no HTTP endpoint that creates a case or writes as a student.
+10e. The API trusts exact browser origins only (`DASHBOARD_URL`, `CORS_ORIGIN`); never a wildcard domain such as `*.vercel.app`.
 10a. The service worker (`apps/frontend/public/sw.js`) never intercepts or caches API requests or chat pages: student text must not be stored on a staff phone.
 
 ## Operations

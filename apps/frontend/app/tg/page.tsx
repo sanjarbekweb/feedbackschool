@@ -40,7 +40,7 @@ export default function TelegramEntryPage() {
         {error ? (
           <div className="mt-6 space-y-4 text-left">
             <Alert>{error}</Alert>
-            <a href="/login" className={buttonClass('secondary', 'lg') + ' w-full'}>Lavozim orqali kirish</a>
+            <a href="/login" className={buttonClass('secondary', 'lg') + ' w-full'}>Pochta va parol bilan kirish</a>
           </div>
         ) : (
           <Loading label="Kirilmoqda…" className="mt-6" />

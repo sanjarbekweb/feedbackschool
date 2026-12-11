@@ -167,7 +167,6 @@ describe('Unified school bot', () => {
           recipientRoleId: 'psychologist',
         },
         undefined,
-        undefined,
       );
       expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('Xabaringiz yuborildi'), expect.any(Object));
       expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('🧠 Psixolog'), expect.any(Object));
