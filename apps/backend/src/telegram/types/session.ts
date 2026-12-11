@@ -26,4 +26,6 @@ export interface BotSession {
   botMessageIds?: number[];
   /** What the person was doing when the bot stopped to ask who they are. */
   afterProfile?: 'compose' | `reply:${string}`;
+  /** Staff only: writing as a parent through the student screens (owner, 2026-12-11). Survives `reset`. */
+  asParent?: boolean;
 }

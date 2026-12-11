@@ -11,7 +11,15 @@ describe('Recipient boundaries', () => {
     expect(() => assertConversationAccess(conversation, { id: 'principal', role: UserRole.STAFF, staffRoleId: 'principal' })).toThrow();
   });
   it('keeps administrator access explicit', () => {
-    expect(conversationScope({ id: 'admin', role: UserRole.ADMIN })).toEqual({});
+    expect(conversationScope({ id: 'admin', role: UserRole.ADMIN })).toEqual({ studentId: { not: 'admin' } });
     expect(() => assertConversationAccess(conversation, { id: 'admin', role: UserRole.ADMIN })).not.toThrow();
+  });
+  it('keeps staff and admins out of a case they wrote themselves as a parent', () => {
+    const own = { studentId: 'staff', recipientRoleId: 'psychologist' };
+    const staff = { id: 'staff', role: UserRole.STAFF, staffRoleId: 'psychologist' };
+    expect(conversationScope(staff)).toEqual({ recipientRoleId: 'psychologist', studentId: { not: 'staff' } });
+    expect(() => assertConversationAccess(own, staff)).toThrow();
+    expect(() => assertConversationAccess({ ...own, studentId: 'admin' }, { id: 'admin', role: UserRole.ADMIN })).toThrow();
+    expect(() => assertConversationAccess(conversation, staff)).not.toThrow();
   });
 });

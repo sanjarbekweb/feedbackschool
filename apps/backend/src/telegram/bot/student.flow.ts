@@ -6,14 +6,17 @@ import { MessagesService } from '../../messages/messages.service';
 import { UsersService } from '../../users/users.service';
 import { BotSession, BotState } from '../types/session';
 import { BotKit, escapeHtml } from './kit';
+import type { StaffContext } from './staff.flow';
 import { TeacherGroup } from './teacher-group';
 import { BTN, CATEGORY, COMMON, LEGACY_BTN, ROLE_ORDER, S, category, roleLabel, studentStatus, when } from './texts';
 import {
   PersonProfile, ProfileStep, describePerson, kindOf, missingStep, parseClassName, parseFullName, profileSteps, stepAfter,
 } from './student-profile';
 
-const mainMenu = () =>
-  new Keyboard().text(BTN.write).row().text(BTN.myMessages).text(BTN.help).resized().persistent();
+const mainMenu = (asParent = false) => {
+  const kb = new Keyboard().text(BTN.write).row().text(BTN.myMessages).text(BTN.help);
+  return (asParent ? kb.row().text(BTN.toStaff) : kb).resized().persistent();
+};
 const cancelOnly = () => new InlineKeyboard().text(BTN.cancel, 'student:cancel');
 const PROFILE_STATES = new Set([BotState.AWAITING_NAME, BotState.AWAITING_CHILD_NAME, BotState.AWAITING_CLASS]);
 
@@ -34,10 +37,11 @@ export class StudentFlow {
     const home = async (ctx: Context) => {
       kit.ack(ctx);
       kit.reset(ctx.from!.id);
-      await kit.render(ctx, S.welcome, mainMenu(), { forceNew: true });
+      await kit.render(ctx, this.asParent(ctx) ? S.parentWelcome : S.welcome, this.menu(ctx), { forceNew: true });
     };
 
     c.command('start', home);
+    c.hears(BTN.asParent, home); // a staff member just switched to writing as a parent
     c.command('help', (ctx) => this.help(ctx));
     c.hears([BTN.cancel, LEGACY_BTN.cancel], home);
     c.hears([BTN.write, LEGACY_BTN.write], (ctx) => this.sendRecipients(ctx));
@@ -76,7 +80,7 @@ export class StudentFlow {
       const composing =
         session.state === BotState.AWAITING_INITIAL_MESSAGE || session.state === BotState.AWAITING_FOLLOWUP_MESSAGE;
       if (!composing) {
-        await kit.render(ctx, S.idleHint, mainMenu(), { forceNew: true });
+        await kit.render(ctx, S.idleHint, this.menu(ctx), { forceNew: true });
         return;
       }
       const text = await BotKit.readText(ctx, COMMON);
@@ -87,6 +91,22 @@ export class StudentFlow {
   }
 
   // ─── Helpers ────────────────────────────────────────────────────────────────
+
+  /** A staff member writing as a parent (owner, 2026-12-11): they are always a parent here. */
+  private asParent(ctx: Context) {
+    return Boolean((ctx as StaffContext).staffUser && this.kit.session(ctx.from!.id).asParent);
+  }
+
+  private menu(ctx: Context) {
+    return mainMenu(this.asParent(ctx));
+  }
+
+  /** Roles this person may write to. Staff writing as a parent do not see their own role: they could not be answered. */
+  private async recipients(ctx: Context) {
+    const roles = await this.usersService.listRoles(true);
+    const own = this.asParent(ctx) ? (ctx as StaffContext).staffUser?.staffRoleId : undefined;
+    return own ? roles.filter((r) => r.id !== own) : roles;
+  }
 
   private student(ctx: Context) {
     return this.usersService.getOrCreateStudent(String(ctx.from!.id));
@@ -132,8 +152,9 @@ export class StudentFlow {
   /** True when staff know who this is; otherwise asks the first missing question and remembers what to do next. */
   private async requireProfile(ctx: Context, after: NonNullable<BotSession['afterProfile']>) {
     let user: PersonProfile = await this.student(ctx);
+    if (this.asParent(ctx)) user = await this.parentProfile(ctx, user);
     // Members of the teachers' group are teachers: skip "Siz kimsiz?". They can still change it in Yordam.
-    if (!kindOf(user) && (await this.teachers?.isTeacher(ctx.from!.id))) {
+    else if (!kindOf(user) && (await this.teachers?.isTeacher(ctx.from!.id))) {
       user = await this.usersService.updateStudentProfile(String(ctx.from!.id), {
         kind: PersonKind.TEACHER, childName: null, className: null,
       });
@@ -147,10 +168,18 @@ export class StudentFlow {
     return false;
   }
 
-  /** "✏️ Ma’lumotlarimni o‘zgartirish": start again from "Siz kimsiz?". */
+  /** Staff in parent mode are parents: set the kind, dropping answers that belonged to another kind. */
+  private async parentProfile(ctx: Context, user: PersonProfile) {
+    if (kindOf(user) === PersonKind.PARENT) return user;
+    return this.usersService.updateStudentProfile(String(ctx.from!.id), { kind: PersonKind.PARENT, childName: null, className: null });
+  }
+
+  /** "✏️ Ma’lumotlarimni o‘zgartirish": start again from "Siz kimsiz?" (staff in parent mode: from their name). */
   private async editProfile(ctx: Context) {
     this.kit.reset(ctx.from!.id);
-    await this.askKind(ctx);
+    if (!this.asParent(ctx)) return this.askKind(ctx);
+    const user = await this.parentProfile(ctx, await this.student(ctx));
+    await this.ask(ctx, PersonKind.PARENT, 'NAME', user);
   }
 
   private async askKind(ctx: Context, text: string = S.askKind) {
@@ -162,7 +191,7 @@ export class StudentFlow {
 
   private async chooseKind(ctx: Context, kind: PersonKind) {
     const session = this.kit.session(ctx.from!.id);
-    if (session.state !== BotState.AWAITING_KIND) return;
+    if (session.state !== BotState.AWAITING_KIND || this.asParent(ctx)) return;
     const editing = !session.afterProfile;
     // Answers that do not belong to the new kind are dropped; the rest are re-asked when editing.
     const user = await this.usersService.updateStudentProfile(String(ctx.from!.id), {
@@ -218,16 +247,16 @@ export class StudentFlow {
     this.kit.reset(ctx.from!.id);
     if (after === 'compose') return this.sendRecipients(ctx);
     if (after?.startsWith('reply:')) return this.startFollowup(ctx, after.slice('reply:'.length));
-    await this.kit.render(ctx, S.profileSaved(this.me(user)), mainMenu(), { forceNew: true });
+    await this.kit.render(ctx, S.profileSaved(this.me(user)), this.menu(ctx), { forceNew: true });
   }
 
   private async sendRecipients(ctx: Context) {
     if (!ctx.from) return;
     if (!(await this.requireProfile(ctx, 'compose'))) return;
     this.kit.reset(ctx.from.id);
-    const roles = await this.usersService.listRoles(true);
+    const roles = await this.recipients(ctx);
     if (!roles.length) {
-      await this.kit.render(ctx, S.noRecipients, mainMenu(), { forceNew: true });
+      await this.kit.render(ctx, S.noRecipients, this.menu(ctx), { forceNew: true });
       return;
     }
     const rank = (id: string) => (ROLE_ORDER.includes(id) ? ROLE_ORDER.indexOf(id) : ROLE_ORDER.length);
@@ -239,7 +268,7 @@ export class StudentFlow {
   }
 
   private async chooseRecipient(ctx: Context, roleId: string) {
-    const roles = await this.usersService.listRoles(true);
+    const roles = await this.recipients(ctx);
     const role = roles.find((r) => r.id === roleId);
     if (!role) return this.kit.ack(ctx, S.recipientGone, true);
     this.kit.ack(ctx);
@@ -310,7 +339,7 @@ export class StudentFlow {
     const conv = await this.ownConversation(ctx, conversationId);
     if (!conv) return;
     if (conv.status === ConversationStatus.CLOSED) {
-      await this.kit.render(ctx, S.closed, mainMenu(), { forceNew: true });
+      await this.kit.render(ctx, S.closed, this.menu(ctx), { forceNew: true });
       return;
     }
     if (!(await this.requireProfile(ctx, `reply:${conv.id}`))) return;
@@ -330,9 +359,9 @@ export class StudentFlow {
   private async deliver(ctx: Context, save: () => Promise<unknown>, confirmation: string) {
     const saving = save().catch((error) => {
       this.logger.error('Student message was not saved.', error instanceof Error ? error.stack : error);
-      return ctx.reply(S.sendFailed, { reply_markup: mainMenu() }).catch(() => {});
+      return ctx.reply(S.sendFailed, { reply_markup: this.menu(ctx) }).catch(() => {});
     });
-    await this.kit.render(ctx, confirmation, mainMenu(), { forceNew: true });
+    await this.kit.render(ctx, confirmation, this.menu(ctx), { forceNew: true });
     await saving;
   }
 

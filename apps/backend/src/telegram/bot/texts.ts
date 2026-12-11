@@ -81,6 +81,9 @@ export const BTN = {
   waiting: '⏳ Javob kutayotganlar',
   all: '📥 Barcha murojaatlar',
   answered: '✅ Javob berilganlar',
+  /** Staff: write about their own child, as a parent (owner, 2026-12-11). */
+  asParent: '👨‍👩‍👧 Ota-ona sifatida yozish',
+  toStaff: '⬅️ Xodim paneliga',
   // Inline
   cancel: '✖️ Bekor qilish',
   back: '⬅️ Orqaga',
@@ -134,6 +137,13 @@ export const S = {
     `👤 Xodim sizni shunday ko‘radi: <b>${me}</b>\n` +
     '🔒 Xabaringizni faqat siz tanlagan xodim o‘qiydi.\n' +
     '🚨 Hayotingiz xavf ostida bo‘lsa, darhol <b>112</b> ga qo‘ng‘iroq qiling yoki yaqin kattalarga ayting.',
+
+  /** A staff member opened "Ota-ona sifatida yozish". */
+  parentWelcome:
+    '👨‍👩‍👧 <b>Ota-ona sifatida yozish</b>\n\n' +
+    'Bu yerda farzandingiz haqida maktab xodimlariga yozasiz. Ular sizni ota-ona sifatida ko‘radi.\n\n' +
+    'Xodim panelida bu murojaatlar sizga ko‘rinmaydi: ularga hamkasblaringiz javob beradi.\n\n' +
+    'Yozish uchun <b>✍️ Yangi xabar</b> tugmasini bosing 👇',
 
   idleHint: 'Xabar yozish uchun <b>✍️ Yangi xabar</b> tugmasini bosing 👇',
 

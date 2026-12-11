@@ -52,6 +52,14 @@ Success means:
 
 ## Change log (newest first)
 
+### 2026-12-11 · Staff can write as a parent (design A, owner's pick)
+- **Why:** staff are often parents of students. Before this, an active staff account always got the staff screens: no way to write, and the `student:*` buttons on replies to their own earlier parent cases were silently dropped.
+- **Bot:** the staff keyboard has a new row "👨‍👩‍👧 Ota-ona sifatida yozish". It sets `session.asParent` (kept by `kit.reset`) and routes that staff member to StudentFlow (`SchoolBot.chooseMode`). Any `student:*` button switches to parent mode as well. "⬅️ Xodim paneliga" (on the parent keyboard) or `/start` switches back. In parent mode the kind is always PARENT ("Siz kimsiz?" is skipped; answers of another kind are dropped), and "✏️ Ma’lumotlarimni o‘zgartirish" starts from the name. The profile is saved on the staff member's own `users` row; no migration.
+- **Privacy:** staff and admins never see, open or answer a case they wrote (`conversationScope` / `assertConversationAccess` exclude `studentId = self`), and the outbox does not notify them about it. Colleagues see them like any parent ("Ism · ota-ona (Bola, 7-B)"), never their role or staff name.
+- **Decisions taken by default** (the owner can change them): (1) parent mode hides the staff member's own role from "Kimga yozasiz?", because nobody in that role could answer (often they are the only one); (2) staff write only as a parent, not as a teacher.
+- **Not changed:** dashboard counts (statistics, calendar) still include a staff member's own parent cases in their role's numbers (counts only, no content; these are cached per role). The "students" directory lists only `role = STUDENT` accounts, so a staff parent does not appear there.
+- Tests: routing on and off, non-staff unaffected, kind forced to PARENT, own role hidden and refused, edit starts at the name, access fence for staff and admins, no staff notification about their own case. Checks: types build, backend tsc/lint/test (101), frontend tsc/lint/build all pass. Not tried with real Telegram accounts. Nothing committed or deployed.
+
 ### 2026-12-11 · Railway config moved to `.railway/railway.ts`
 - Railway CLI 5.71.0 warns that Config as Code (`railway.json`) is deprecated; legacy files stop being read on 2027-01-01.
 - Ran `railway config migrate --apply --variables unmanaged` (writes a file only; nothing changed on Railway). Generated `.railway/railway.ts` for service `feedbackschool` (project `exquisite-magic`): Dockerfile build, healthcheck `/api/health`, timeout 120, one replica in `sfo` (read from the live service), GitHub source `main`.

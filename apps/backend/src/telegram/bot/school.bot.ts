@@ -41,8 +41,27 @@ export class SchoolBot {
     bot.command('id', (ctx) => ctx.reply(COMMON.myId(ctx.from!.id), { parse_mode: 'HTML' }));
     bot.use(this.kit.middleware());
     bot.use((ctx, next) => this.identify(ctx, next));
-    this.staff.register(bot.filter((ctx) => Boolean((ctx as StaffContext).staffUser)));
-    this.student.register(bot.filter((ctx) => !(ctx as StaffContext).staffUser));
+    bot.use((ctx, next) => this.chooseMode(ctx, next));
+    const asStaff = (ctx: Context) => Boolean((ctx as StaffContext).staffUser) && !this.kit.session(ctx.from!.id).asParent;
+    this.staff.register(bot.filter(asStaff));
+    this.student.register(bot.filter((ctx) => !asStaff(ctx)));
+  }
+
+  /**
+   * Staff who are also parents write through the student screens (owner, 2026-12-11).
+   * "Ota-ona sifatida yozish" and any student button (e.g. on a reply to their own case) switch to parent mode;
+   * "Xodim paneliga" and /start switch back. Everyone else is unaffected.
+   */
+  async chooseMode(ctx: Context, next: () => Promise<void>) {
+    const id = ctx.from?.id;
+    if (id && (ctx as StaffContext).staffUser) {
+      const text = ctx.message?.text;
+      const data = ctx.callbackQuery?.data;
+      const asParent = Boolean(this.kit.session(id).asParent);
+      if (!asParent && (text === BTN.asParent || data?.startsWith('student:'))) this.kit.setParentMode(id, true);
+      else if (asParent && (text === BTN.toStaff || text?.startsWith('/start'))) this.kit.setParentMode(id, false);
+    }
+    await next();
   }
 
   /** Attaches the staff identity (if any) to the context. One cached lookup per update. */

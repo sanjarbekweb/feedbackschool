@@ -147,13 +147,15 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       }),
       this.prisma.conversation.findUnique({
         where: { caseId: job.caseId },
-        select: { id: true, recipientRoleId: true, category: true },
+        select: { id: true, recipientRoleId: true, category: true, studentId: true },
       }),
     ]);
+    // Staff writing as a parent are not told about their own case.
     const allowed =
       user?.isActive &&
       user.telegramId &&
       conversation &&
+      conversation.studentId !== job.target &&
       (user.role === 'ADMIN' || (user.role === 'STAFF' && user.staffRoleId === conversation.recipientRoleId));
     if (!allowed) return;
     await this.staffNotifier!({

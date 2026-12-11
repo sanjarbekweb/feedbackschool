@@ -7,7 +7,7 @@ Break one of these only with the owner's written OK, recorded in `01-plan-and-pr
 2. **Senders are named to staff.** Students, parents and teachers all write through the bot (owner, 2026-12-11); the bot asks who they are once. Students give name + class, parents their name + child's name + class, teachers their name.
    **Students are named to staff** (owner decision 2026-12-10: "make it not anonymous, I want the bot to be open"). Before a student's first message the bot asks their name and class; staff see "Aziza Karimova · 7-B". Telegram name, username and phone are still never shown or stored. No text (bot, website, poster) may promise anonymity. Names also show on conversations created before this change (owner, same day). Names are self-declared, not checked against a class list.
 3. **A student only ever sees their own conversations.** Any other ID gets the same "not found" reply as a missing one (no enumeration).
-4. **A staff member only sees conversations sent to their role.** Admins see all.
+4. **A staff member only sees conversations sent to their role.** Admins see all. Neither ever sees a case they wrote themselves as a parent (owner, 2026-12-11).
 5. Staff notifications contain the case number and topic only, never the student's message text or name (lock screens are visible to others in a staff room).
 6. Student notifications may contain the staff reply text (owner decision, 2026-12-03). It goes only to that student's private chat.
 

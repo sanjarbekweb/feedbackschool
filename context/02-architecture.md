@@ -16,6 +16,7 @@
 - **One bot.** Who you are decides what you see:
   - `users.role = STAFF | ADMIN` and `isActive` → **StaffFlow** (cases for your role, reply, mark answered, close).
   - anyone else → **StudentFlow** (write to a role, see my conversations, reply). This covers students, parents and teachers who are not staff: all have `role = STUDENT`, and `users.kind` (`STUDENT | PARENT | TEACHER`) says who they are.
+  - staff in **parent mode** → StudentFlow too (`session.asParent`, set by "👨‍👩‍👧 Ota-ona sifatida yozish" or any `student:*` button; cleared by "⬅️ Xodim paneliga" or `/start`; see `SchoolBot.chooseMode`). Their kind is always PARENT, the profile sits on their own `users` row, and their own role is not offered as a recipient. Staff and admins are excluded from cases they wrote (`studentId = self`) in `conversationScope`, `assertConversationAccess` and staff notifications.
 - The bot and the dashboard never talk to each other; both call the same services.
 - Only private chats are handled. The bot is in the teachers' group only to check membership; group updates are dropped.
 

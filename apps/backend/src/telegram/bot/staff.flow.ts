@@ -19,7 +19,8 @@ const FILTER_BUTTONS: Record<Filter, string[]> = {
   ANSWERED: [BTN.answered],
 };
 
-const mainMenu = () => new Keyboard().text(BTN.waiting).row().text(BTN.all).text(BTN.answered).resized().persistent();
+const mainMenu = () =>
+  new Keyboard().text(BTN.waiting).row().text(BTN.all).text(BTN.answered).row().text(BTN.asParent).resized().persistent();
 
 /** Everything a teacher, the director or an admin can do in the bot. */
 export class StaffFlow {
@@ -64,6 +65,7 @@ export class StaffFlow {
       });
     }
     c.hears([BTN.cancel, LEGACY_BTN.cancel], cancel);
+    c.hears(BTN.toStaff, home); // back from writing as a parent
 
     const button = (t: string | RegExp, h: Parameters<BotKit['button']>[2]) => kit.button(c, t, h);
     button('staff:noop', async () => {});
@@ -78,7 +80,7 @@ export class StaffFlow {
     c.callbackQuery(/^staff:action:mark_answered:(.+)$/, (ctx) => this.setStatus(ctx, ctx.match[1]!, ConversationStatus.ANSWERED));
     c.callbackQuery(/^staff:action:close:(.+)$/, (ctx) => this.setStatus(ctx, ctx.match[1]!, ConversationStatus.CLOSED));
     button('staff:next', (ctx) => this.sendList(ctx, 'UNANSWERED', 1));
-    // Student buttons (e.g. a staff member who once wrote as a student): just acknowledge.
+    // Buttons from the parent screens after switching back (student:* buttons switch to parent mode first).
     c.on('callback_query:data', (ctx) => kit.ack(ctx));
 
     c.on('message', async (ctx) => {

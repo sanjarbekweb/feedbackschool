@@ -38,9 +38,15 @@ export class BotKit {
     this.sessions.set(userId, { ...this.session(userId), ...data });
   }
 
-  /** Back to idle, keeping only the ids of messages we may need to clean up. */
+  /** Back to idle, keeping the ids of messages we may need to clean up and a staff member's parent mode. */
   reset(userId: number) {
-    this.sessions.set(userId, { ...idle(), botMessageIds: this.session(userId).botMessageIds });
+    const { botMessageIds, asParent } = this.session(userId);
+    this.sessions.set(userId, { ...idle(), botMessageIds, ...(asParent && { asParent }) });
+  }
+
+  /** Switches a staff member between their staff screens and writing as a parent; drops any half-done step. */
+  setParentMode(userId: number, asParent: boolean) {
+    this.sessions.set(userId, { ...idle(), botMessageIds: this.session(userId).botMessageIds, ...(asParent && { asParent }) });
   }
 
   /** Registers an inline-button handler on `composer` that acknowledges the tap immediately. */

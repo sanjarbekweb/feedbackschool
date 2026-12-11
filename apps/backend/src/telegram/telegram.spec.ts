@@ -7,6 +7,7 @@ import { SchoolBot } from './bot/school.bot';
 import { PanelButton } from './bot/panel-button';
 import { TeacherGroup } from './bot/teacher-group';
 import { BotState } from './types/session';
+import { BTN } from './bot/texts';
 
 describe('Unified school bot', () => {
   let schoolBot: SchoolBot;
@@ -319,6 +320,92 @@ describe('Unified school bot', () => {
 
       await answer('9 A');
       expect(schoolBot.kit.session(ID)).toMatchObject({ state: BotState.AWAITING_FOLLOWUP_MESSAGE, activeConversationId: 'c1' });
+    });
+  });
+
+  describe('staff writing as a parent (owner, 2026-12-11)', () => {
+    const ID = 777;
+    const staffUser = { id: 'staff-1', telegramId: String(ID), role: UserRole.STAFF, isActive: true, staffRoleId: 'psychologist' };
+    const staffCtx = (extra: Record<string, unknown> = {}) => fakeCtx(ID, { staffUser, ...extra });
+    const mode = async (extra: Record<string, unknown>) => {
+      const next = jest.fn();
+      await schoolBot.chooseMode(staffCtx(extra), next);
+      expect(next).toHaveBeenCalled();
+      return Boolean(schoolBot.kit.session(ID).asParent);
+    };
+    let saved: Record<string, unknown>;
+    beforeEach(() => {
+      saved = { displayName: 'Psixolog' };
+      usersService.getOrCreateStudent.mockImplementation(async () => ({ ...staffUser, ...saved }) as any);
+      usersService.updateStudentProfile.mockImplementation(async (_id, data) => {
+        saved = { ...saved, ...data };
+        return { ...staffUser, ...saved } as any;
+      });
+      usersService.listRoles.mockResolvedValue([
+        { id: 'principal', name: 'Direktor' }, { id: 'psychologist', name: 'Psixolog' },
+      ] as any);
+    });
+
+    it('switches on with the button or a student button, and off with "Xodim paneliga" or /start', async () => {
+      expect(await mode({ message: { text: 'salom' } })).toBe(false);
+      expect(await mode({ message: { text: BTN.asParent } })).toBe(true);
+      expect(await mode({ message: { text: 'salom' } })).toBe(true);
+      expect(await mode({ message: { text: BTN.toStaff } })).toBe(false);
+      expect(await mode({ callbackQuery: { data: 'student:reply:c1' } })).toBe(true);
+      expect(await mode({ message: { text: '/start' } })).toBe(false);
+    });
+
+    it('never switches students or parents who are not staff', async () => {
+      const next = jest.fn();
+      await schoolBot.chooseMode(fakeCtx(ID, { message: { text: BTN.asParent } }), next);
+      expect(next).toHaveBeenCalled();
+      expect(schoolBot.kit.session(ID).asParent).toBeUndefined();
+    });
+
+    it('keeps the mode across steps and shows the way back on the menu', async () => {
+      schoolBot.kit.setParentMode(ID, true);
+      schoolBot.kit.reset(ID);
+      expect(schoolBot.kit.session(ID).asParent).toBe(true);
+      const welcome = staffCtx({ message: { text: BTN.asParent } });
+      await (schoolBot.student as any).kit.render(welcome, 'x', (schoolBot.student as any).menu(welcome));
+      expect(JSON.stringify(welcome.reply.mock.calls[0][1].reply_markup)).toContain(BTN.toStaff);
+      const plain = fakeCtx(ID);
+      expect(JSON.stringify((schoolBot.student as any).menu(plain))).not.toContain(BTN.toStaff);
+    });
+
+    it('skips "Siz kimsiz?": a staff member is a parent and gives their name, child and class', async () => {
+      schoolBot.kit.setParentMode(ID, true);
+      const ctx = staffCtx();
+      await (schoolBot.student as any).sendRecipients(ctx);
+      expect(usersService.updateStudentProfile).toHaveBeenCalledWith(String(ID), {
+        kind: PersonKind.PARENT, childName: null, className: null,
+      });
+      expect(teachers.isTeacher).not.toHaveBeenCalled();
+      expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('1/3 · Ismingiz'), expect.any(Object));
+    });
+
+    it('hides their own role from "Kimga yozasiz?" and refuses it if tapped', async () => {
+      schoolBot.kit.setParentMode(ID, true);
+      saved = { ...saved, kind: PersonKind.PARENT, fullName: 'D K', childName: 'A K', className: '7-B' };
+      const ctx = staffCtx();
+      await (schoolBot.student as any).sendRecipients(ctx);
+      const keyboard = JSON.stringify(ctx.reply.mock.calls[0][1].reply_markup);
+      expect(keyboard).toContain('recipient:principal');
+      expect(keyboard).not.toContain('recipient:psychologist');
+
+      const tap = staffCtx({ callbackQuery: { data: 'recipient:psychologist' }, answerCallbackQuery: jest.fn().mockResolvedValue(true) });
+      await (schoolBot.student as any).chooseRecipient(tap, 'psychologist');
+      expect(tap.answerCallbackQuery).toHaveBeenCalledWith(expect.objectContaining({ show_alert: true }));
+      expect(schoolBot.kit.session(ID).recipientRoleId).toBeUndefined();
+    });
+
+    it('changing their details starts from the name, never from "Siz kimsiz?"', async () => {
+      schoolBot.kit.setParentMode(ID, true);
+      saved = { ...saved, kind: PersonKind.PARENT, fullName: 'D K', childName: 'A K', className: '7-B' };
+      const ctx = staffCtx();
+      await (schoolBot.student as any).editProfile(ctx);
+      expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('Ismingiz'), expect.any(Object));
+      expect(schoolBot.kit.session(ID).state).toBe(BotState.AWAITING_NAME);
     });
   });
 

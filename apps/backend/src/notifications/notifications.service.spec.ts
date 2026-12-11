@@ -48,6 +48,13 @@ describe('Durable notifications', () => {
     expect(staff).not.toHaveBeenCalled();
   });
 
+  it('does not tell a staff member about the case they wrote as a parent', async () => {
+    const { service, staff, prisma } = fixture();
+    prisma.conversation.findUnique.mockResolvedValue({ id: 'c-1', recipientRoleId: 'principal', category: 'GENERAL', studentId: 'staff' });
+    await service.drain();
+    expect(staff).not.toHaveBeenCalled();
+  });
+
   it('delivers every undelivered staff reply to the student in one notice, oldest first', async () => {
     const { service, student, prisma } = fixture({ kind: 'STUDENT' });
     prisma.$queryRaw.mockReset();
