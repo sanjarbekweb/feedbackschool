@@ -12,6 +12,15 @@ export function parseFullName(raw: string): string | null {
   return /\p{L}/u.test(name) ? name : null;
 }
 
+/**
+ * The name on the person's Telegram profile, cleaned ("Aziza 🌸 Karimova" → "Aziza Karimova"), or null when it
+ * is not a usable name. The bot uses it instead of asking (owner, 2026-12-11). Username and phone are never read.
+ */
+export function telegramName(from?: { first_name?: string; last_name?: string }): string | null {
+  const raw = [from?.first_name, from?.last_name].filter(Boolean).join(' ');
+  return parseFullName(raw.replace(/[^\p{L}\p{M}\s'’‘ʻ.-]/gu, ' '));
+}
+
 const CLASS = /^(\d{1,2})\s*[-–—]?\s*["'«“‘]?\s*(\p{L})?\s*["'»”’]?$/u;
 
 /** "7b", "7 - B", "11 «A»" → "7-B", "7-B", "11-A"; "7" stays "7". Grades 1–11 only. */
@@ -44,6 +53,10 @@ export const profileSteps = (kind: PersonKind): ProfileStep[] =>
 
 const hasAnswer = (p: PersonProfile, step: ProfileStep) =>
   Boolean(step === 'NAME' ? p.fullName : step === 'CHILD_NAME' ? p.childName : p.className);
+
+/** The questions the bot asks this person: the name only when their Telegram profile has no usable one. */
+export const questions = (kind: PersonKind, from?: { first_name?: string; last_name?: string }): ProfileStep[] =>
+  profileSteps(kind).filter((step) => step !== 'NAME' || !telegramName(from));
 
 /** What the bot still has to ask: 'KIND', a step, or null when staff already know who this is. */
 export function missingStep(p: PersonProfile): 'KIND' | ProfileStep | null {

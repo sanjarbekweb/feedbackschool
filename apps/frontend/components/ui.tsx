@@ -11,14 +11,14 @@ type Icon = React.ComponentType<{ className?: string }>;
 
 const BUTTON = {
   primary: 'bg-accent text-on-accent hover:bg-accent-hover',
-  secondary: 'bg-surface text-fg border border-line hover:bg-surface-2 hover:border-line-strong',
+  secondary: 'bg-surface-2 text-fg hover:bg-line',
   ghost: 'text-fg-2 hover:bg-surface-2 hover:text-fg',
-  danger: 'bg-surface text-danger border border-danger/30 hover:bg-danger-soft',
+  danger: 'bg-danger-soft text-danger hover:bg-danger/15',
 };
 
 export const buttonClass = (variant: keyof typeof BUTTON = 'primary', size: 'md' | 'lg' = 'md') =>
   cn(
-    'inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition active:scale-[0.98] select-none whitespace-nowrap',
+    'inline-flex items-center justify-center gap-2 rounded-full font-semibold transition active:opacity-80 select-none whitespace-nowrap',
     size === 'lg' ? 'h-12 px-6 text-base' : 'h-11 px-4 text-[0.9375rem]',
     BUTTON[variant],
   );
@@ -51,15 +51,11 @@ export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElemen
 
 export function CardHeader({ title, description, action, icon: IconCmp }: { title: string; description?: string; action?: React.ReactNode; icon?: Icon }) {
   return (
-    <div className="flex items-center justify-between gap-3 border-b border-line py-3 pl-4 pr-2 sm:items-start sm:px-6 sm:py-4">
-      <div className="flex min-w-0 items-start gap-3">
-        {IconCmp && (
-          <span className="hidden h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-fg sm:grid">
-            <IconCmp className="h-5 w-5" />
-          </span>
-        )}
+    <div className="flex items-center justify-between gap-3 py-3 pl-4 pr-2 sm:px-5">
+      <div className="flex min-w-0 items-center gap-2.5">
+        {IconCmp && <IconCmp className="hidden h-5 w-5 shrink-0 text-muted sm:block" />}
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold text-fg">{title}</h2>
+          <h2 className="text-[1.0625rem] font-semibold text-fg">{title}</h2>
           {description && <p className="mt-0.5 hidden text-[0.9375rem] text-muted sm:block">{description}</p>}
         </div>
       </div>
@@ -72,7 +68,7 @@ export function PageHeader({ title, description, actions }: { title: string; des
   return (
     <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <h1 className="text-[1.5rem] font-bold leading-tight text-fg sm:text-[2rem]">{title}</h1>
+        <h1 className="text-[1.5rem] font-bold leading-tight text-fg sm:text-[1.75rem]">{title}</h1>
         {description && <p className="mt-1.5 text-base text-muted">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
@@ -81,7 +77,7 @@ export function PageHeader({ title, description, actions }: { title: string; des
 }
 
 export function Page({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('mx-auto w-full max-w-content space-y-6 lg:space-y-8', className)} {...props} />;
+  return <div className={cn('mx-auto w-full max-w-6xl space-y-5 lg:space-y-6', className)} {...props} />;
 }
 
 /* ---------- Data display ---------- */
@@ -113,7 +109,7 @@ export function StatusBadge({ status }: { status: string }) {
 }
 
 export function CategoryBadge({ category }: { category: string }) {
-  const c = CATEGORY[category] ?? { label: category, color: '#71717A' };
+  const c = CATEGORY[category] ?? { label: category, color: 'rgb(var(--cat-general))' };
   return (
     <Badge tone={category === 'URGENT' ? 'danger' : 'neutral'}>
       <span className="h-2 w-2 rounded-full" style={{ backgroundColor: c.color }} />
@@ -136,7 +132,7 @@ export function WaitTime({ since, compact, tiny }: { since: string | Date; compa
 }
 
 export function CaseId({ children }: { children: React.ReactNode }) {
-  return <span className="rounded-lg bg-accent-soft px-2.5 py-1 text-sm font-bold tabular-nums tracking-wide text-accent-fg">{children}</span>;
+  return <span className="text-sm font-medium tabular-nums text-muted">{children}</span>;
 }
 
 export function Stat({
@@ -157,18 +153,16 @@ export function Stat({
   const body = (
     <>
       <div className="flex items-start justify-between gap-2 sm:items-center sm:gap-3">
-        <span className={cn('text-[0.9375rem] font-medium leading-snug', highlight ? 'text-on-accent/85' : 'text-muted')}>{label}</span>
-        <span className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-xl sm:h-11 sm:w-11', highlight ? 'bg-on-accent/15 text-on-accent' : 'bg-surface-2 text-fg-2')}>
-          <IconCmp className="h-5 w-5" />
-        </span>
+        <span className="text-[0.9375rem] font-medium leading-snug text-muted">{label}</span>
+        <IconCmp className={cn('h-5 w-5 shrink-0', highlight ? 'text-accent' : 'text-muted')} />
       </div>
-      <div className={cn('mt-3 text-[1.875rem] font-bold leading-none tracking-tight sm:text-[2.5rem]', highlight ? 'text-on-accent' : 'text-fg')}>{value}</div>
-      {hint && <div className={cn('mt-3 text-sm font-medium', highlight ? 'text-on-accent/80' : 'text-muted')}>{hint}</div>}
+      <div className={cn('mt-2 text-[1.75rem] font-bold leading-none tracking-tight tabular-nums sm:text-[2.25rem]', highlight ? 'text-accent-fg' : 'text-fg')}>{value}</div>
+      {hint && <div className="mt-2 text-sm text-muted">{hint}</div>}
     </>
   );
   const cls = cn(
-    'block min-w-0 rounded-2xl p-4 sm:p-6 transition',
-    highlight ? 'bg-accent shadow-lg shadow-accent/25 hover:bg-accent-hover' : 'card hover:border-line-strong',
+    'block min-w-0 rounded-2xl border p-4 transition sm:p-5',
+    highlight ? 'border-accent/30 bg-accent-soft hover:border-accent/50' : 'border-line bg-surface hover:border-line-strong',
   );
   return href ? <Link href={href} className={cls}>{body}</Link> : <div className={cls}>{body}</div>;
 }
@@ -187,9 +181,7 @@ export function Loading({ label = 'Yuklanmoqda…', className }: { label?: strin
 export function EmptyState({ icon: IconCmp = Inbox, title, text, action }: { icon?: Icon; title: string; text?: string; action?: React.ReactNode }) {
   return (
     <div className="flex flex-col items-center justify-center gap-3 px-6 py-20 text-center">
-      <span className="grid h-14 w-14 place-items-center rounded-2xl bg-surface-2 text-muted">
-        <IconCmp className="h-7 w-7" />
-      </span>
+      <IconCmp className="h-8 w-8 text-muted" />
       <p className="text-lg font-semibold text-fg">{title}</p>
       {text && <p className="max-w-md text-base text-muted">{text}</p>}
       {action}

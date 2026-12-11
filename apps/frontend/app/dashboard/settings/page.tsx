@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Briefcase, Info, Plus, UserPlus, Users } from 'lucide-react';
+import { Briefcase, Crown, Info, Plus, UserPlus, Users } from 'lucide-react';
 import { StaffAccount, StaffRoleItem, UserRole } from '@psychology/types';
 import { apiClient, paginatedApiClient, useCurrentUser } from '@/lib/api';
 import { InstallCard } from '@/components/pwa';
@@ -42,6 +42,12 @@ export default function SettingsPage() {
     queryFn: () => paginatedApiClient<StaffAccount>(`/api/users/staff?page=${page}&limit=10`),
     enabled: admin,
   });
+  /** Admins of the teachers' Telegram group, collected by the bot: one tap fills the form below. */
+  const leaders = useQuery({
+    queryKey: ['groupLeaders'],
+    queryFn: () => apiClient<{ telegramId: string; name: string | null; isStaff: boolean }[]>('/api/users/group-leaders'),
+    enabled: admin,
+  });
   const form = useForm<StaffForm>({
     resolver: zodResolver(staffSchema),
     defaultValues: { displayName: '', staffRoleId: '', telegramId: '', email: '', password: '' },
@@ -62,7 +68,8 @@ export default function SettingsPage() {
     mutationFn: (v: StaffForm) => apiClient('/api/users/staff', json('POST', { ...v, email: v.email || undefined, password: v.password || undefined })),
     onSuccess: () => {
       form.reset();
-      done('Xodim qo‘shildi. U xodimlar botida /start bosishi kerak.', 'staff');
+      done('Xodim qo‘shildi. U botda /start bosishi kerak.', 'staff');
+      void client.invalidateQueries({ queryKey: ['groupLeaders'] });
     },
   });
   const toggleStaff = useMutation({
@@ -80,8 +87,8 @@ export default function SettingsPage() {
         description={`${user?.displayName || user?.email || 'Hisob'} · ${admin ? 'Administrator' : 'Xodim'}`}
       />
 
-      <div className="flex items-start gap-3 rounded-2xl bg-accent-soft p-5 text-accent-fg">
-        <Info className="mt-0.5 h-6 w-6 shrink-0" />
+      <div className="flex items-start gap-3 rounded-2xl bg-surface-2 p-4 text-fg-2">
+        <Info className="mt-0.5 h-5 w-5 shrink-0 text-muted" />
         <p className="text-base">Har bir murojaat faqat unga biriktirilgan lavozimdagi xodimlar va administratorga ko‘rinadi.</p>
       </div>
       <Card className="p-5 sm:p-6">
@@ -119,6 +126,36 @@ export default function SettingsPage() {
                 </form>
               </div>
             </Card>
+
+            {!!leaders.data?.length && (
+              <Card className="overflow-hidden">
+                <CardHeader icon={Crown} title="Guruh rahbarlari" description="O‘qituvchilar guruhining adminlari. Bot ularni o‘zi ro‘yxatga oladi." />
+                <ul className="divide-y divide-line">
+                  {leaders.data.map((l) => (
+                    <li key={l.telegramId} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-base font-semibold">{l.name || 'Ismsiz'}</p>
+                        <p className="text-sm tabular-nums text-muted">ID {l.telegramId}</p>
+                      </div>
+                      {l.isStaff ? (
+                        <Badge tone="success">Xodim</Badge>
+                      ) : (
+                        <Button
+                          variant="secondary"
+                          onClick={() => {
+                            form.setValue('displayName', l.name ?? '');
+                            form.setValue('telegramId', l.telegramId);
+                            form.setFocus('staffRoleId');
+                          }}
+                        >
+                          <UserPlus className="h-4 w-4" /> Tanlash
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
 
             <Card>
               <CardHeader icon={UserPlus} title="Xodim biriktirish" description="Bot va veb-panelga kirish uchun" />

@@ -3,11 +3,12 @@
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarDays, ChevronLeft, ChevronRight, Clock, Inbox, PartyPopper, PenLine, PieChart, X } from 'lucide-react';
+import { CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Clock, Inbox, PenLine, PieChart, X } from 'lucide-react';
 import { ConversationListItem, UserRole } from '@psychology/types';
 import { apiClient, paginatedApiClient, useCurrentUser, useStatistics } from '@/lib/api';
 import { CATEGORY, fmt } from '@/lib/labels';
 import { cn } from '@/lib/utils';
+import { useSection } from '@/lib/section';
 import { CaseRow } from '@/components/conversation-list';
 import { buttonClass, Card, CardHeader, EmptyState, Loading, Page } from '@/components/ui';
 
@@ -44,7 +45,9 @@ export default function DashboardPage() {
   const week = useWeek(weekOffset);
   const { data: stats } = useStatistics();
   const { data: user } = useCurrentUser();
-  const showRole = user?.role === UserRole.ADMIN;
+  const admin = user?.role === UserRole.ADMIN;
+  const section = useSection();
+  const showRole = admin && !section;
 
   const { data: activity } = useQuery({
     queryKey: ['calendar-dates', week.month],
@@ -73,25 +76,27 @@ export default function DashboardPage() {
     <Page>
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="hidden text-base font-medium text-muted sm:block">{stats?.dutyRole ? `Bugungi navbatchi: ${stats.dutyRole}` : 'Bosh sahifa'}</p>
-          <h1 className="text-[1.5rem] font-bold leading-tight text-fg sm:mt-1 sm:text-[2.25rem]">
-            {waiting ? (
-              <><span className="marker">{waiting} ta murojaat</span> javobingizni kutmoqda</>
-            ) : (
-              'Barcha murojaatlarga javob berilgan'
+          <p className="hidden items-center gap-2 text-[0.9375rem] font-medium text-muted sm:flex">
+            {stats?.dutyRole ?? 'Bosh sahifa'}
+            {admin && (
+              <Link href="/dashboard/section" className="font-semibold text-accent-fg hover:underline">
+                Bo‘limni almashtirish
+              </Link>
             )}
+          </p>
+          <h1 className="text-[1.5rem] font-bold leading-tight text-fg sm:mt-1 sm:text-[1.75rem]">
+            {waiting ? `${waiting} ta murojaat javob kutmoqda` : 'Barcha murojaatlarga javob berilgan'}
           </h1>
-          <p className="mt-2 hidden text-lg text-muted sm:block">{waiting ? 'Eng uzoq kutayotganidan boshlang.' : 'Yangi xabar kelsa, shu yerda va Telegramda darhol ko‘rasiz.'}</p>
         </div>
         {waiting > 0 && queue?.data[0] && (
-          <Link href={`/dashboard/conversations/${queue.data[0].id}`} className={cn(buttonClass('primary', 'lg'), 'hidden sm:inline-flex')}>
-            <PenLine className="h-5 w-5" />Javob yozishni boshlash
+          <Link href={`/dashboard/conversations/${queue.data[0].id}`} className={cn(buttonClass('primary'), 'hidden sm:inline-flex')}>
+            <PenLine className="h-5 w-5" />Javob yozish
           </Link>
         )}
       </header>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        <div className="space-y-6 xl:col-span-2">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+        <div className="space-y-5 xl:col-span-2">
           <Card className="flat-list overflow-hidden">
             <CardHeader
               icon={Clock}
@@ -106,7 +111,7 @@ export default function DashboardPage() {
             {queueLoading ? (
               <Loading />
             ) : !queue?.data.length ? (
-              <EmptyState icon={PartyPopper} title="Kutayotgan murojaat yo‘q" text="Barcha murojaatlarga javob berilgan. Rahmat!" />
+              <EmptyState icon={CheckCircle2} title="Kutayotgan murojaat yo‘q" text="Yangi xabar kelsa, shu yerda va Telegramda darhol ko‘rasiz." />
             ) : (
               <div className="divide-y divide-line">{queue.data.map((c) => <CaseRow key={c.id} c={c} showRole={showRole} />)}</div>
             )}

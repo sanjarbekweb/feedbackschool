@@ -106,10 +106,19 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
 
   /** Storage hygiene: expired bot sessions and permanently failed jobs are never read again. */
   async cleanup() {
-    await Promise.all([
-      this.prisma.botSession.deleteMany({ where: { expiresAt: { lt: new Date() } } }),
-      this.prisma.notificationJob.deleteMany({ where: { attempts: { gte: MAX_ATTEMPTS } } }),
-    ]).catch(() => this.logger.warn('Housekeeping failed; will retry next hour.'));
+    try {
+      // Dead jobs are counted by kind before they go, so a lost notification is never silent (review 2026-12-11).
+      const dead = await this.prisma.notificationJob.groupBy({ by: ['kind'], where: { attempts: { gte: MAX_ATTEMPTS } }, _count: true });
+      if (dead.length) {
+        this.logger.error(`Notifications given up after ${MAX_ATTEMPTS} tries: ${dead.map((d) => `${d.kind} ×${d._count}`).join(', ')}`);
+      }
+      await Promise.all([
+        this.prisma.botSession.deleteMany({ where: { expiresAt: { lt: new Date() } } }),
+        this.prisma.notificationJob.deleteMany({ where: { attempts: { gte: MAX_ATTEMPTS } } }),
+      ]);
+    } catch {
+      this.logger.warn('Housekeeping failed; will retry next hour.');
+    }
   }
 
   private async deliver(job: NotificationJob) {

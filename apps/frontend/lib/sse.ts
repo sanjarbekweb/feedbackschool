@@ -4,14 +4,15 @@ import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { RealtimeEvent } from '@psychology/types';
 import { getAuthToken } from './api';
+import { useSection } from './section';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected';
 
 const INVALIDATES: Record<RealtimeEvent['type'], string[]> = {
-  CONVERSATION_CREATED: ['conversations', 'statistics', 'calendar-dates', 'students'],
-  CONVERSATION_UPDATED: ['conversations', 'conversation', 'statistics'],
+  CONVERSATION_CREATED: ['conversations', 'statistics', 'calendar-dates', 'students', 'sections'],
+  CONVERSATION_UPDATED: ['conversations', 'conversation', 'statistics', 'sections'],
   MESSAGE_CREATED: ['messages', 'conversations', 'conversation', 'statistics'],
   STATS_UPDATED: ['statistics'],
 };
@@ -20,6 +21,7 @@ const EVENT_TYPES = Object.keys(INVALIDATES) as RealtimeEvent['type'][];
 export function useRealtimeEvents(enabled = true) {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
+  const section = useSection();
 
   useEffect(() => {
     if (!enabled) {
@@ -36,10 +38,10 @@ export function useRealtimeEvents(enabled = true) {
 
     const connect = () => {
       setStatus('connecting');
+      // EventSource cannot send headers, so the token and section ride in the query (the API strips them from logs).
       const token = getAuthToken();
-      const sseUrl = token
-        ? `${API_BASE}/api/events?token=${encodeURIComponent(token)}`
-        : `${API_BASE}/api/events`;
+      const params = new URLSearchParams({ ...(token && { token }), ...(section && { section }) }).toString();
+      const sseUrl = `${API_BASE}/api/events${params ? `?${params}` : ''}`;
 
       eventSource = new EventSource(sseUrl, {
         withCredentials: true,
@@ -94,7 +96,7 @@ export function useRealtimeEvents(enabled = true) {
         clearTimeout(reconnectTimeout);
       }
     };
-  }, [enabled, queryClient]);
+  }, [enabled, queryClient, section]);
 
   return { status };
 }

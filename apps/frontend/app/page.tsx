@@ -16,7 +16,7 @@ const STEPS = [
 ];
 
 const PROMISES = [
-  { icon: UserRound, title: 'Xodim kim yozganini biladi', text: 'Bot birinchi marta kimligingizni so‘raydi: o‘quvchi bo‘lsangiz ism va sinf, ota-ona bo‘lsangiz farzandingizni ham. Shunda xodim aniq yordam bera oladi.' },
+  { icon: UserRound, title: 'Xodim kim yozganini biladi', text: 'Ismingiz Telegram profilingizdan olinadi. Bot faqat bir marta so‘raydi: o‘quvchi bo‘lsangiz sinfingizni, ota-ona bo‘lsangiz farzandingizni. Shunda xodim aniq yordam bera oladi.' },
   { icon: Lock, title: 'Faqat siz tanlagan odam o‘qiydi', text: 'Psixologga yozganingizni direktor ko‘rmaydi. Har bir xodim faqat o‘ziga yozilgan xabarlarni ko‘radi.' },
   { icon: ShieldCheck, title: 'Hech qayerda e’lon qilinmaydi', text: 'Xabarlar guruhlarga yuborilmaydi va tizim jurnallariga yozilmaydi.' },
 ];
@@ -39,10 +39,10 @@ export default function HomePage() {
       </header>
 
       {/* Hero: the promise on the left, the real experience on the right. */}
-      <section className="paper-grid border-y border-line">
+      <section className="border-y border-line bg-surface">
         <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 py-14 sm:px-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:py-20">
           <div>
-            <h1 className="text-[2.75rem] font-extrabold leading-[1.02] tracking-[-0.03em] sm:text-[4rem] lg:text-[4.75rem]">
+            <h1 className="text-[2.5rem] font-bold leading-[1.05] tracking-[-0.025em] sm:text-[3.5rem] lg:text-[4rem]">
               Aytish qiyin bo‘lsa, yozing.
             </h1>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-fg-2 sm:text-xl">
@@ -55,7 +55,7 @@ export default function HomePage() {
                   Botda yozish
                 </a>
               ) : (
-                <p className="rounded-xl bg-surface px-4 py-3 text-base text-fg-2 shadow-sm">Bot havolasini sinf rahbaringizdan so‘rang.</p>
+                <p className="rounded-xl bg-surface-2 px-4 py-3 text-base text-fg-2">Bot havolasini sinf rahbaringizdan so‘rang.</p>
               )}
               <a href="#qanday" className={cn(buttonClass('secondary', 'lg'), 'h-14 sm:h-12')}>Qanday ishlaydi</a>
             </div>
@@ -134,10 +134,10 @@ export default function HomePage() {
 
 /** A Telegram-like chat: the student writes, the reply arrives inside the notification. Plays once on load. */
 function PhoneDemo() {
-  const bubble = 'animate-bubble-in max-w-[85%] rounded-2xl px-4 py-2.5 text-[0.9375rem] leading-snug shadow-sm';
+  const bubble = 'animate-bubble-in max-w-[85%] rounded-2xl px-4 py-2.5 text-[0.9375rem] leading-snug';
   return (
     <figure aria-label="Botdagi suhbat namunasi" className="mx-auto w-full max-w-sm">
-      <div className="overflow-hidden rounded-[2.25rem] border-[6px] border-fg bg-surface-2 shadow-2xl shadow-accent/15">
+      <div className="overflow-hidden rounded-[2.25rem] border border-line bg-bg">
         <div className="flex items-center gap-3 border-b border-line bg-surface px-5 py-3.5">
           <span className="grid h-9 w-9 place-items-center rounded-full bg-accent text-on-accent">
             <MessageCircleHeart className="h-5 w-5" />
@@ -152,18 +152,18 @@ function PhoneDemo() {
             Assalomu alaykum. Imtihondan juda xavotirdaman, kechasi uxlay olmayapman.
           </p>
           <p className={`${bubble} rounded-bl-md bg-surface`} style={{ animationDelay: '900ms' }}>
-            ✅ <b>Xabaringiz yuborildi!</b>
+            <b>Xabaringiz yuborildi.</b>
             <br />
-            Kimga: 🧠 Psixolog
+            Kimga: Psixolog
           </p>
           <div className={`${bubble} rounded-bl-md bg-surface`} style={{ animationDelay: '1900ms' }}>
-            <p>📩 <b>🧠 Psixolog javob berdi</b></p>
+            <p><b>Psixolog javob berdi</b></p>
             <p className="mt-2 border-l-[3px] border-accent pl-3 text-fg-2">
               Bu juda tabiiy holat, yolg‘iz emassiz. Ertaga 2-tanaffusda kabinetimga kiring, birga reja tuzamiz.
             </p>
             <div className="mt-3 grid grid-cols-2 gap-1.5 text-center text-sm font-semibold text-accent-fg">
-              <span className="rounded-lg bg-accent-soft py-2">✍️ Javob yozish</span>
-              <span className="rounded-lg bg-accent-soft py-2">📜 Butun suhbat</span>
+              <span className="rounded-lg bg-accent-soft py-2">Javob yozish</span>
+              <span className="rounded-lg bg-accent-soft py-2">Butun suhbat</span>
             </div>
           </div>
         </div>

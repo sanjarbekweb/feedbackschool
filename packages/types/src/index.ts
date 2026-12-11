@@ -157,6 +157,16 @@ export interface CurrentUser {
   staffRoleId?: string | null;
   displayName?: string | null;
   studentIdentifier?: string | null;
+  /** Admins only: the staff section (role id) they chose to look at; null = all sections. Staff always see their own role. */
+  section?: string | null;
+}
+
+/** One dashboard section (a staff role) with its counts, for the admin's section picker. */
+export interface SectionSummary {
+  id: string;
+  name: string;
+  unanswered: number;
+  total: number;
 }
 
 export interface AuthSession {
@@ -200,6 +210,8 @@ export interface ConversationListItem {
   _count: {
     messages: number;
   };
+  /** Newest message, shortened, for the chat-list preview (staff dashboard only). */
+  lastMessage?: { content: string; senderType: SenderType; createdAt: Date | string } | null;
 }
 
 export interface ConversationDetail extends ConversationListItem {

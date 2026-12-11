@@ -8,19 +8,19 @@ import { BotSession, BotState } from '../types/session';
 import { BotKit, escapeHtml } from './kit';
 import { PanelButton } from './panel-button';
 import { describePerson, kindOf } from './student-profile';
-import { BTN, COMMON, LEGACY_BTN, T, ago, category, preview, roleLabel, staffStatus, when } from './texts';
+import { BTN, COMMON, T, ago, category, labels, preview, roleLabel, staffStatus, when } from './texts';
 
 export type StaffContext = Context & { staffUser?: CurrentUser };
 type Filter = 'UNANSWERED' | 'ANSWERED' | 'ALL';
 
 const FILTER_BUTTONS: Record<Filter, string[]> = {
-  UNANSWERED: [BTN.waiting, LEGACY_BTN.waiting],
-  ALL: [BTN.all],
-  ANSWERED: [BTN.answered],
+  UNANSWERED: labels('waiting'),
+  ALL: labels('all'),
+  ANSWERED: labels('answered'),
 };
 
 const mainMenu = () =>
-  new Keyboard().text(BTN.waiting).row().text(BTN.all).text(BTN.answered).row().text(BTN.asParent).resized().persistent();
+  new Keyboard().text(BTN.openPanel).row().text(BTN.waiting).row().text(BTN.all).text(BTN.answered).row().text(BTN.asParent).resized().persistent();
 
 /** Everything a teacher, the director or an admin can do in the bot. */
 export class StaffFlow {
@@ -58,14 +58,16 @@ export class StaffFlow {
     };
 
     c.command('start', home);
+    c.command('panel', (ctx) => this.sendPanel(ctx));
+    c.hears(BTN.openPanel, (ctx) => this.sendPanel(ctx));
     for (const [filter, labels] of Object.entries(FILTER_BUTTONS)) {
       c.hears(labels, async (ctx) => {
         kit.reset(ctx.from!.id);
         await this.sendList(ctx, filter as Filter, 1);
       });
     }
-    c.hears([BTN.cancel, LEGACY_BTN.cancel], cancel);
-    c.hears(BTN.toStaff, home); // back from writing as a parent
+    c.hears(labels('cancel'), cancel);
+    c.hears(labels('toStaff'), home); // back from writing as a parent
 
     const button = (t: string | RegExp, h: Parameters<BotKit['button']>[2]) => kit.button(c, t, h);
     button('staff:noop', async () => {});
@@ -97,7 +99,7 @@ export class StaffFlow {
   // ─── Screens ────────────────────────────────────────────────────────────────
 
   private async roleName(user: CurrentUser) {
-    if (user.role === UserRole.ADMIN && !user.staffRoleId) return '🛡 Administrator';
+    if (user.role === UserRole.ADMIN && !user.staffRoleId) return 'Administrator';
     const roles = await this.usersService.listRoles();
     return roleLabel(user.staffRoleId ?? '', roles.find((r) => r.id === user.staffRoleId)?.name ?? 'Xodim');
   }
@@ -112,6 +114,19 @@ export class StaffFlow {
     ]);
     const name = escapeHtml(user.displayName || ctx.from?.first_name || 'hurmatli xodim');
     await this.kit.render(ctx, T.welcome(name, role, waiting, this.panel.isEnabled), mainMenu(), { forceNew: true });
+  }
+
+  /** Opens the panel without a password: inside Telegram (signed launch data) or a one-time browser link. */
+  private async sendPanel(ctx: Context) {
+    if (!this.panel.url) {
+      await ctx.reply(T.panelOff);
+      return;
+    }
+    void this.panel.show(ctx.from!.id); // also restores the menu button
+    const link = this.panel.loginLink(this.staff(ctx).id);
+    const kb = new InlineKeyboard().webApp(BTN.panelInTelegram, this.panel.url);
+    if (link) kb.row().url(BTN.panelInBrowser, link);
+    await ctx.reply(T.panel(Boolean(link)), { parse_mode: 'HTML', reply_markup: kb });
   }
 
   private async sendList(ctx: Context, filter: Filter, page: number) {

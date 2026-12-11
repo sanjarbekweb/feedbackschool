@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { CurrentUser, DashboardStatistics, UserRole } from '@psychology/types';
+import { CurrentUser, DashboardStatistics, SectionSummary, UserRole } from '@psychology/types';
 import { PrismaService } from '../database/prisma.service';
 import { InMemoryCacheService } from '../common/cache/in-memory-cache.service';
 
@@ -15,8 +15,9 @@ export class StatisticsService {
   }
 
   async getDashboardStatistics(actor?: CurrentUser): Promise<DashboardStatistics> {
-    const admin = actor?.role === UserRole.ADMIN;
-    const roleId = actor?.staffRoleId || '__unassigned__';
+    // Admins see every role unless they picked a section; staff see their own role.
+    const admin = actor?.role === UserRole.ADMIN && !actor.section;
+    const roleId = actor?.section || actor?.staffRoleId || '__unassigned__';
     const cacheKey = `stats:${admin ? 'admin' : `role:${roleId}`}`;
 
     const cached = this.cache.get<DashboardStatistics>(cacheKey);
@@ -86,15 +87,43 @@ export class StatisticsService {
     return result;
   }
 
-  /** Label shown on the dashboard as "today's duty": the viewer's own role, else the first active role. */
+  /**
+   * The section the numbers are about: the admin's chosen section, the staff member's role, or
+   * "Barcha bo‘limlar" for an admin looking at everything. (It used to pick an arbitrary role for admins,
+   * so a principal signed in as admin saw "Psixolog"; review 2026-12-11.)
+   */
   private async resolveDutyRole(actor?: CurrentUser): Promise<string> {
-    const role = await this.prisma.staffRole.findFirst({
-      where: actor?.staffRoleId ? { id: actor.staffRoleId } : { isActive: true },
-      select: { name: true, users: actor?.staffRoleId ? false : { where: { isActive: true }, select: { displayName: true }, take: 1 } },
-    });
-    if (!role) return 'Psixolog';
-    const person = actor?.staffRoleId ? actor.displayName : role.users?.[0]?.displayName;
-    return person && person !== role.name ? `${role.name} (${person})` : role.name;
+    const roleId = actor?.section || actor?.staffRoleId;
+    if (!roleId) return 'Barcha bo‘limlar';
+    const role = await this.prisma.staffRole.findUnique({ where: { id: roleId }, select: { name: true } });
+    return role?.name ?? 'Bo‘lim';
+  }
+
+  /** Every active section with its waiting and total counts, in one grouped query (admin section picker). */
+  async getSections(actor: CurrentUser): Promise<SectionSummary[]> {
+    const cacheKey = `stats:sections:${actor.id}`;
+    const cached = this.cache.get<SectionSummary[]>(cacheKey);
+    if (cached) return cached;
+
+    const [roles, rows] = await Promise.all([
+      this.prisma.staffRole.findMany({ where: { isActive: true }, select: { id: true, name: true } }),
+      this.prisma.$queryRaw<{ roleId: string; unanswered: number; total: number }[]>`
+        SELECT "recipientRoleId" AS "roleId",
+          COUNT(*) FILTER (WHERE status = 'UNANSWERED')::int AS unanswered,
+          COUNT(*)::int AS total
+        FROM conversations WHERE "studentId" <> ${actor.id}
+        GROUP BY 1
+      `,
+    ]);
+    const counts = new Map(rows.map((r) => [r.roleId, r]));
+    const sections = roles.map((r) => ({
+      id: r.id,
+      name: r.name,
+      unanswered: counts.get(r.id)?.unanswered ?? 0,
+      total: counts.get(r.id)?.total ?? 0,
+    }));
+    this.cache.set(cacheKey, sections, 30, ['statistics']);
+    return sections;
   }
 }
 

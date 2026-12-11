@@ -209,7 +209,8 @@ export class MessagesService {
       },
     });
 
-    this.cache.invalidateTags('conversations', 'statistics', 'messages', `conv:${conversationId}`);
+    // Message pages are tagged per conversation, so other chats keep their cache.
+    this.cache.invalidateTags('conversations', 'statistics', `conv:${conversationId}`);
 
     return result.message;
   }

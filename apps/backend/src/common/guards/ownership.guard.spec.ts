@@ -26,15 +26,23 @@ describe('ConversationOwnershipGuard', () => {
     } as unknown as ExecutionContext;
   }
 
-  it('should allow ADMIN to access any conversation', async () => {
-    const context = createMockContext(
-      { id: 'admin-1', role: UserRole.ADMIN },
-      { id: 'any-conv-id' },
-    );
+  it('should allow ADMIN to access a conversation of any role', async () => {
+    prisma.conversation.findUnique.mockResolvedValue({ studentId: 'student-1', recipientRoleId: 'principal' });
+    const context = createMockContext({ id: 'admin-1', role: UserRole.ADMIN }, { id: 'any-conv-id' });
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+  });
 
-    const result = await guard.canActivate(context);
-    expect(result).toBe(true);
-    expect(prisma.conversation.findUnique).not.toHaveBeenCalled();
+  it('should hide from an ADMIN the case they wrote themselves as a parent', async () => {
+    prisma.conversation.findUnique.mockResolvedValue({ studentId: 'admin-1', recipientRoleId: 'principal' });
+    const context = createMockContext({ id: 'admin-1', role: UserRole.ADMIN }, { id: 'own-case' });
+    await expect(guard.canActivate(context)).rejects.toThrow(NotFoundException);
+  });
+
+  it('should look a case number up by caseId', async () => {
+    prisma.conversation.findUnique.mockResolvedValue({ studentId: 'student-1', recipientRoleId: 'principal' });
+    const context = createMockContext({ id: 'admin-1', role: UserRole.ADMIN }, { id: '#A81F42' });
+    await guard.canActivate(context);
+    expect(prisma.conversation.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { caseId: '#A81F42' } }));
   });
 
   it('should allow STUDENT to access their own conversation', async () => {

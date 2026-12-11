@@ -15,7 +15,7 @@ describe('Unified school bot', () => {
   let messagesService: jest.Mocked<MessagesService>;
   let usersService: jest.Mocked<UsersService>;
   let panel: jest.Mocked<PanelButton>;
-  let teachers: { isTeacher: jest.Mock };
+  let teachers: { isTeacher: jest.Mock; observe: jest.Mock };
 
   const fakeCtx = (id: number, extra: Record<string, unknown> = {}): any => ({
     from: { id, first_name: 'Test' },
@@ -43,7 +43,7 @@ describe('Unified school bot', () => {
       saveBotSession: jest.fn().mockResolvedValue(undefined),
     } as any;
     panel = { show: jest.fn().mockResolvedValue(undefined), hide: jest.fn().mockResolvedValue(undefined), isEnabled: true } as any;
-    teachers = { isTeacher: jest.fn().mockResolvedValue(false) };
+    teachers = { isTeacher: jest.fn().mockResolvedValue(false), observe: jest.fn().mockResolvedValue(undefined) };
     schoolBot = new SchoolBot(new Bot<Context>('123456:dummy-token'), conversationsService, messagesService, usersService, panel, teachers as any);
   });
 
@@ -53,7 +53,7 @@ describe('Unified school bot', () => {
       message: { message_id: 1, date: 0, chat, from: { id: 55, is_bot: false, first_name: 'T' }, new_chat_members: [{ id: 56, is_bot: false, first_name: 'N' }] },
     });
 
-    it('ignores everything from a group, e.g. someone joining the teachers group', async () => {
+    it('never answers in a group; only notes who joined the teachers group', async () => {
       const bot = schoolBot.bot;
       bot.botInfo = { id: 1, is_bot: true, first_name: 'Bot', username: 'test_bot' } as any;
       const send = jest.fn().mockResolvedValue({ message_id: 2 });
@@ -61,6 +61,7 @@ describe('Unified school bot', () => {
       await bot.handleUpdate(update({ id: -1001, type: 'supergroup', title: 'Teachers' }) as any);
       expect(send).not.toHaveBeenCalled();
       expect(usersService.findByTelegramId).not.toHaveBeenCalled();
+      expect(teachers.observe).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -205,9 +206,11 @@ describe('Unified school bot', () => {
         return person(saved);
       });
     };
-    const tapKind = (kind: string) => flow().chooseKind(fakeCtx(ID), kind);
+    /** Telegram profile without a usable name (only an emoji), so the bot has to ask for it. */
+    const noName = { from: { id: ID, first_name: '🌸' } };
+    const tapKind = (kind: string, extra: Record<string, unknown> = noName) => flow().chooseKind(fakeCtx(ID, extra), kind);
     const answer = async (text: string) => {
-      const ctx = fakeCtx(ID);
+      const ctx = fakeCtx(ID, noName);
       await flow().saveProfileAnswer(ctx, schoolBot.kit.session(ID), text);
       return ctx;
     };
@@ -227,9 +230,26 @@ describe('Unified school bot', () => {
       expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('1/3'), expect.any(Object));
     });
 
-    it('student: kind, name (escaped), normalised class, then the recipients', async () => {
+    it('takes the name from the Telegram profile instead of asking (owner, 2026-12-11)', async () => {
+      remember();
+      await flow().sendRecipients(fakeCtx(ID, { from: { id: ID, first_name: 'Aziza 🌸', last_name: 'Karimova' } }));
+      await tapKind(PersonKind.STUDENT, { from: { id: ID, first_name: 'Aziza 🌸', last_name: 'Karimova' } });
+      expect(usersService.updateStudentProfile).toHaveBeenCalledWith(String(ID), { fullName: 'Aziza Karimova' });
+      expect(schoolBot.kit.session(ID).state).toBe(BotState.AWAITING_CLASS);
+    });
+
+    it('a teacher with a Telegram name answers nothing after "Siz kimsiz?"', async () => {
       remember();
       await flow().sendRecipients(fakeCtx(ID));
+      const ctx = fakeCtx(ID);
+      await flow().chooseKind(ctx, PersonKind.TEACHER);
+      expect(usersService.updateStudentProfile).toHaveBeenCalledWith(String(ID), { fullName: 'Test' });
+      expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('1/3 · Kimga yozasiz?'), expect.any(Object));
+    });
+
+    it('student without a usable Telegram name: kind, name (escaped), normalised class, then the recipients', async () => {
+      remember();
+      await flow().sendRecipients(fakeCtx(ID, noName));
       await tapKind(PersonKind.STUDENT);
       expect(schoolBot.kit.session(ID).state).toBe(BotState.AWAITING_NAME);
 
@@ -245,7 +265,7 @@ describe('Unified school bot', () => {
 
     it('parent: own name, child name, child class, then the recipients', async () => {
       remember();
-      await flow().sendRecipients(fakeCtx(ID));
+      await flow().sendRecipients(fakeCtx(ID, noName));
       await tapKind(PersonKind.PARENT);
       expect(usersService.updateStudentProfile).toHaveBeenCalledWith(String(ID), { kind: PersonKind.PARENT });
 
@@ -261,7 +281,7 @@ describe('Unified school bot', () => {
 
     it('teacher: only the name, and any class or child is dropped', async () => {
       remember();
-      await flow().sendRecipients(fakeCtx(ID));
+      await flow().sendRecipients(fakeCtx(ID, noName));
       await tapKind(PersonKind.TEACHER);
       expect(usersService.updateStudentProfile).toHaveBeenCalledWith(String(ID), {
         kind: PersonKind.TEACHER, childName: null, className: null,
@@ -282,7 +302,7 @@ describe('Unified school bot', () => {
     it('a member of the teachers group skips "Siz kimsiz?" and is asked only the name', async () => {
       remember();
       teachers.isTeacher.mockResolvedValue(true);
-      const ctx = fakeCtx(ID);
+      const ctx = fakeCtx(ID, noName);
       await flow().sendRecipients(ctx);
       expect(usersService.updateStudentProfile).toHaveBeenCalledWith(String(ID), {
         kind: PersonKind.TEACHER, childName: null, className: null,
@@ -301,7 +321,7 @@ describe('Unified school bot', () => {
 
     it('editing starts from "Siz kimsiz?" and re-asks every question', async () => {
       remember({ kind: PersonKind.STUDENT, fullName: 'Aziza Karimova', className: '7-B' });
-      await flow().editProfile(fakeCtx(ID));
+      await flow().editProfile(fakeCtx(ID, noName));
       expect(schoolBot.kit.session(ID).state).toBe(BotState.AWAITING_KIND);
       await tapKind(PersonKind.STUDENT);
       expect(schoolBot.kit.session(ID).state).toBe(BotState.AWAITING_NAME);
@@ -372,7 +392,7 @@ describe('Unified school bot', () => {
       expect(JSON.stringify((schoolBot.student as any).menu(plain))).not.toContain(BTN.toStaff);
     });
 
-    it('skips "Siz kimsiz?": a staff member is a parent and gives their name, child and class', async () => {
+    it('skips "Siz kimsiz?": a staff member is a parent; the name comes from Telegram, then child and class', async () => {
       schoolBot.kit.setParentMode(ID, true);
       const ctx = staffCtx();
       await (schoolBot.student as any).sendRecipients(ctx);
@@ -380,7 +400,8 @@ describe('Unified school bot', () => {
         kind: PersonKind.PARENT, childName: null, className: null,
       });
       expect(teachers.isTeacher).not.toHaveBeenCalled();
-      expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('1/3 · Ismingiz'), expect.any(Object));
+      expect(usersService.updateStudentProfile).toHaveBeenCalledWith(String(ID), { fullName: 'Test' });
+      expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('1/2 · Farzandingiz'), expect.any(Object));
     });
 
     it('hides their own role from "Kimga yozasiz?" and refuses it if tapped', async () => {
@@ -398,17 +419,39 @@ describe('Unified school bot', () => {
       expect(schoolBot.kit.session(ID).recipientRoleId).toBeUndefined();
     });
 
-    it('changing their details starts from the name, never from "Siz kimsiz?"', async () => {
+    it('changing their details refreshes the Telegram name and starts from the child, never "Siz kimsiz?"', async () => {
       schoolBot.kit.setParentMode(ID, true);
       saved = { ...saved, kind: PersonKind.PARENT, fullName: 'D K', childName: 'A K', className: '7-B' };
       const ctx = staffCtx();
       await (schoolBot.student as any).editProfile(ctx);
-      expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('Ismingiz'), expect.any(Object));
-      expect(schoolBot.kit.session(ID).state).toBe(BotState.AWAITING_NAME);
+      expect(usersService.updateStudentProfile).toHaveBeenCalledWith(String(ID), { fullName: 'Test' });
+      expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('Farzandingiz'), expect.any(Object));
+      expect(schoolBot.kit.session(ID).state).toBe(BotState.AWAITING_CHILD_NAME);
+    });
+  });
+
+  describe('flood guard', () => {
+    it('allows five new cases per person in half an hour, then asks them to wait', () => {
+      const limit = (schoolBot.student as any).newCases;
+      for (let i = 0; i < 5; i++) expect(limit.take(5151)).toBe(true);
+      expect(limit.take(5151)).toBe(false);
+      expect(limit.take(5152)).toBe(true); // per person
     });
   });
 
   describe('staff flow', () => {
+    it('"Panelni ochish" offers the panel in Telegram and a one-time browser link, no password', async () => {
+      const staffUser = { id: 'staff-1', telegramId: '777', role: UserRole.STAFF, isActive: true, staffRoleId: 'psychologist' };
+      (panel as any).url = 'https://dash.example/tg';
+      (panel as any).loginLink = jest.fn().mockReturnValue('https://dash.example/kirish#code123');
+      const ctx = fakeCtx(777, { staffUser });
+      await (schoolBot.staff as any).sendPanel(ctx);
+      expect((panel as any).loginLink).toHaveBeenCalledWith('staff-1');
+      const markup = JSON.stringify(ctx.reply.mock.calls[0][1].reply_markup);
+      expect(markup).toContain('"web_app":{"url":"https://dash.example/tg"}');
+      expect(markup).toContain('https://dash.example/kirish#code123');
+    });
+
     it('shows a parent with their child, and signs their messages "Ota-ona"', async () => {
       const staffUser = { id: 'staff-1', telegramId: '777', role: UserRole.STAFF, isActive: true, staffRoleId: 'psychologist' };
       conversationsService.findOne.mockResolvedValue({
@@ -462,7 +505,7 @@ describe('Unified school bot', () => {
         roleName: 'Psixolog',
         replies: ['Ertaga 10:00 da <kabinetga> keling.'],
       });
-      expect(text).toContain('🧠 Psixolog javob berdi');
+      expect(text).toContain('Psixolog javob berdi');
       expect(text).toContain('Ertaga 10:00 da &lt;kabinetga&gt; keling.');
       const data = keyboard.inline_keyboard.flat().map((b) => ('callback_data' in b ? b.callback_data : ''));
       expect(data).toEqual(['student:reply:conv-1', 'student:case:conv-1']);

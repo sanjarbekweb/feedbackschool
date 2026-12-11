@@ -14,7 +14,7 @@ describe('Telegram webhook', () => {
   });
 
   it.each(['bot', 'student', 'staff'])('acknowledges %s safely while the bot is dormant or polling', (path) => {
-    const service = new TelegramService({ get: jest.fn() } as never, {} as never, {} as never, {} as never, {} as never);
+    const service = new TelegramService({ get: jest.fn() } as never, {} as never, {} as never, {} as never, {} as never, {} as never);
     const res = mockRes();
     service.handleWebhook(path, {} as never, res as never);
     expect(res.status).toHaveBeenCalledWith(200);
@@ -22,7 +22,7 @@ describe('Telegram webhook', () => {
   });
 
   it('never routes the retired staff path to the bot', () => {
-    const service = new TelegramService({ get: jest.fn() } as never, {} as never, {} as never, {} as never, {} as never);
+    const service = new TelegramService({ get: jest.fn() } as never, {} as never, {} as never, {} as never, {} as never, {} as never);
     const handler = jest.fn();
     (service as any).webhook = handler;
     const res = mockRes();

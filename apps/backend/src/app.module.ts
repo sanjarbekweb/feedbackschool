@@ -34,11 +34,13 @@ import { LoggerModule } from 'nestjs-pino';
             // Request bodies and headers may contain credentials, cookies,
             // Telegram updates, or sensitive student communication. They are
             // deliberately excluded rather than maintained through a denylist.
+            // EventSource sends the session token as `?token=`; it must never reach the logs.
+            const { token: _token, ...query } = (req.query ?? {}) as Record<string, unknown>;
             return {
               id: req.id,
               method: req.method,
-              url: req.url,
-              query: req.query,
+              url: String(req.url ?? '').replace(/([?&]token=)[^&]*/, '$1[redacted]'),
+              query,
               params: req.params,
             };
           },

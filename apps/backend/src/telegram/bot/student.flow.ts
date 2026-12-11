@@ -8,10 +8,24 @@ import { BotSession, BotState } from '../types/session';
 import { BotKit, escapeHtml } from './kit';
 import type { StaffContext } from './staff.flow';
 import { TeacherGroup } from './teacher-group';
-import { BTN, CATEGORY, COMMON, LEGACY_BTN, ROLE_ORDER, S, category, roleLabel, studentStatus, when } from './texts';
+import { BTN, CATEGORY, COMMON, ROLE_ORDER, S, category, labels, roleLabel, studentStatus, when } from './texts';
 import {
-  PersonProfile, ProfileStep, describePerson, kindOf, missingStep, parseClassName, parseFullName, profileSteps, stepAfter,
+  PersonProfile, ProfileStep, describePerson, kindOf, missingStep, parseClassName, parseFullName, questions, stepAfter, telegramName,
 } from './student-profile';
+
+/** Per-person flood guard: at most `limit` sends per `windowMs` (in memory; one replica). */
+class SendLimit {
+  private readonly hits = new Map<number, number[]>();
+  constructor(private readonly limit: number, private readonly windowMs: number) {}
+  take(id: number) {
+    const now = Date.now();
+    const recent = (this.hits.get(id) ?? []).filter((t) => now - t < this.windowMs);
+    const ok = recent.length < this.limit;
+    if (ok) recent.push(now);
+    this.hits.set(id, recent);
+    return ok;
+  }
+}
 
 const mainMenu = (asParent = false) => {
   const kb = new Keyboard().text(BTN.write).row().text(BTN.myMessages).text(BTN.help);
@@ -23,6 +37,9 @@ const PROFILE_STATES = new Set([BotState.AWAITING_NAME, BotState.AWAITING_CHILD_
 /** Everything a student, parent or teacher (anyone who is not staff) can do in the bot. */
 export class StudentFlow {
   private readonly logger = new Logger(StudentFlow.name);
+  /** Each new case notifies every member of a role, so new cases are limited harder than replies. */
+  private readonly newCases = new SendLimit(5, 30 * 60_000);
+  private readonly followups = new SendLimit(30, 10 * 60_000);
 
   constructor(
     private readonly kit: BotKit,
@@ -41,12 +58,12 @@ export class StudentFlow {
     };
 
     c.command('start', home);
-    c.hears(BTN.asParent, home); // a staff member just switched to writing as a parent
+    c.hears(labels('asParent'), home); // a staff member just switched to writing as a parent
     c.command('help', (ctx) => this.help(ctx));
-    c.hears([BTN.cancel, LEGACY_BTN.cancel], home);
-    c.hears([BTN.write, LEGACY_BTN.write], (ctx) => this.sendRecipients(ctx));
-    c.hears([BTN.myMessages, LEGACY_BTN.myMessages], (ctx) => this.sendList(ctx, 1));
-    c.hears(BTN.help, (ctx) => this.help(ctx));
+    c.hears(labels('cancel'), home);
+    c.hears(labels('write'), (ctx) => this.sendRecipients(ctx));
+    c.hears(labels('myMessages'), (ctx) => this.sendList(ctx, 1));
+    c.hears(labels('help'), (ctx) => this.help(ctx));
 
     const button = (t: string | RegExp, h: Parameters<BotKit['button']>[2]) => kit.button(c, t, h);
     button('student:noop', async () => {});
@@ -85,7 +102,12 @@ export class StudentFlow {
       }
       const text = await BotKit.readText(ctx, COMMON);
       if (!text) return;
-      if (session.state === BotState.AWAITING_INITIAL_MESSAGE) await this.createConversation(ctx, session, text);
+      const initial = session.state === BotState.AWAITING_INITIAL_MESSAGE;
+      if (!(initial ? this.newCases : this.followups).take(ctx.from.id)) {
+        await ctx.reply(S.slowDown);
+        return;
+      }
+      if (initial) await this.createConversation(ctx, session, text);
       else await this.sendFollowup(ctx, session, text);
     });
   }
@@ -112,7 +134,7 @@ export class StudentFlow {
     return this.usersService.getOrCreateStudent(String(ctx.from!.id));
   }
 
-  /** Recipient label such as "🧠 Psixolog", from the cached role list. */
+  /** Recipient label such as "Psixolog", from the cached role list. */
   private async recipient(roleId?: string) {
     if (!roleId) return roleLabel('psychologist', 'Psixolog');
     const roles = await this.usersService.listRoles();
@@ -159,6 +181,7 @@ export class StudentFlow {
         kind: PersonKind.TEACHER, childName: null, className: null,
       });
     }
+    user = await this.nameFromTelegram(ctx, user);
     const step = missingStep(user);
     if (!step) return true;
     this.kit.patch(ctx.from!.id, { afterProfile: after });
@@ -168,18 +191,30 @@ export class StudentFlow {
     return false;
   }
 
+  /**
+   * Takes the name from the Telegram profile instead of asking (owner, 2026-12-11). `refresh` also replaces
+   * a name already saved, so "Ma’lumotlarimni o‘zgartirish" picks up a changed Telegram name.
+   */
+  private async nameFromTelegram(ctx: Context, user: PersonProfile, refresh = false) {
+    if (user.fullName && !refresh) return user;
+    const name = telegramName(ctx.from);
+    if (!name || name === user.fullName) return user;
+    return this.usersService.updateStudentProfile(String(ctx.from!.id), { fullName: name });
+  }
+
   /** Staff in parent mode are parents: set the kind, dropping answers that belonged to another kind. */
   private async parentProfile(ctx: Context, user: PersonProfile) {
     if (kindOf(user) === PersonKind.PARENT) return user;
     return this.usersService.updateStudentProfile(String(ctx.from!.id), { kind: PersonKind.PARENT, childName: null, className: null });
   }
 
-  /** "✏️ Ma’lumotlarimni o‘zgartirish": start again from "Siz kimsiz?" (staff in parent mode: from their name). */
+  /** "Ma’lumotlarimni o‘zgartirish": start again from "Siz kimsiz?" (staff in parent mode: from the child). */
   private async editProfile(ctx: Context) {
     this.kit.reset(ctx.from!.id);
     if (!this.asParent(ctx)) return this.askKind(ctx);
-    const user = await this.parentProfile(ctx, await this.student(ctx));
-    await this.ask(ctx, PersonKind.PARENT, 'NAME', user);
+    const user = await this.nameFromTelegram(ctx, await this.parentProfile(ctx, await this.student(ctx)), true);
+    const [step] = questions(PersonKind.PARENT, ctx.from);
+    await this.ask(ctx, PersonKind.PARENT, step ?? 'CHILD_NAME', user);
   }
 
   private async askKind(ctx: Context, text: string = S.askKind) {
@@ -194,12 +229,13 @@ export class StudentFlow {
     if (session.state !== BotState.AWAITING_KIND || this.asParent(ctx)) return;
     const editing = !session.afterProfile;
     // Answers that do not belong to the new kind are dropped; the rest are re-asked when editing.
-    const user = await this.usersService.updateStudentProfile(String(ctx.from!.id), {
+    let user: PersonProfile = await this.usersService.updateStudentProfile(String(ctx.from!.id), {
       kind,
       ...(kind !== PersonKind.PARENT && { childName: null }),
       ...(kind === PersonKind.TEACHER && { className: null }),
     });
-    const step = editing ? profileSteps(kind)[0] : missingStep(user);
+    user = await this.nameFromTelegram(ctx, user, editing);
+    const step = editing ? questions(kind, ctx.from)[0] : missingStep(user);
     if (!step || step === 'KIND') return this.finishProfile(ctx, session, user);
     await this.ask(ctx, kind, step, user);
   }
@@ -212,7 +248,8 @@ export class StudentFlow {
 
   private async ask(ctx: Context, kind: PersonKind, step: ProfileStep, user: PersonProfile) {
     this.kit.patch(ctx.from!.id, { state: StudentFlow.STATE[step] });
-    const steps = profileSteps(kind);
+    const steps = questions(kind, ctx.from);
+    if (!steps.includes(step)) steps.unshift(step);
     const n = steps.length > 1 ? `${steps.indexOf(step) + 1}/${steps.length} · ` : '';
     const name = escapeHtml(user.fullName ?? '');
     const text =
@@ -306,8 +343,7 @@ export class StudentFlow {
     for (const c of result.data) {
       const roleId = c.recipientRoleId;
       const to = roleId ? roleLabel(roleId, roles.find((r) => r.id === roleId)?.name) : '';
-      const label = category(c.category).replace(/^\S+\s/, ''); // topic without its emoji
-      kb.text(`${studentStatus(c.status).icon} ${to} — ${label}`, `student:case:${c.id}`).row();
+      kb.text(`${to} · ${category(c.category)} · ${studentStatus(c.status).short}`, `student:case:${c.id}`).row();
     }
     BotKit.pagerRow(kb, 'student', 'student:page', result.meta.page, result.meta.totalPages);
     await this.kit.render(ctx, S.list(result.meta.total), kb.text(BTN.write, 'student:action:compose'));
@@ -355,7 +391,7 @@ export class StudentFlow {
 
   // ─── Sending ────────────────────────────────────────────────────────────────
 
-  /** Persist and confirm in parallel: the student sees ✅ immediately. */
+  /** Persist and confirm in parallel: the student sees the confirmation immediately. */
   private async deliver(ctx: Context, save: () => Promise<unknown>, confirmation: string) {
     const saving = save().catch((error) => {
       this.logger.error('Student message was not saved.', error instanceof Error ? error.stack : error);
@@ -402,7 +438,7 @@ export class StudentFlow {
           updateId === undefined ? undefined : `bot:${updateId}`,
         );
       },
-      S.followupSent(activeLabel ?? '🧑‍🏫 Xodim'),
+      S.followupSent(activeLabel ?? 'Xodim'),
     );
   }
 }

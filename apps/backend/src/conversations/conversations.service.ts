@@ -26,6 +26,12 @@ import { ConversationFilterDto } from './dto/conversation-filter.dto';
 import { InMemoryCacheService } from '../common/cache/in-memory-cache.service';
 import * as crypto from 'crypto';
 
+/** One line of a message for the chat list: whitespace collapsed, at most 140 characters. */
+const preview = (text: string) => {
+  const line = text.replace(/\s+/g, ' ').trim();
+  return line.length > 140 ? `${line.slice(0, 139)}…` : line;
+};
+
 @Injectable()
 export class ConversationsService {
 
@@ -133,7 +139,7 @@ export class ConversationsService {
     filter: ConversationFilterDto,
     currentUser: CurrentUser,
   ): Promise<PaginatedResponse<ConversationListItem>> {
-    const cacheKey = `conv:list:${currentUser.id}:${currentUser.role}:${filter.page}:${filter.limit}:${filter.status || ''}:${filter.category || ''}:${filter.search || ''}:${filter.sortBy || ''}:${filter.date || ''}`;
+    const cacheKey = `conv:list:${currentUser.id}:${currentUser.role}:${currentUser.section ?? ''}:${filter.page}:${filter.limit}:${filter.status || ''}:${filter.category || ''}:${filter.search || ''}:${filter.sortBy || ''}:${filter.date || ''}`;
     const cached = this.cache.get<PaginatedResponse<ConversationListItem>>(cacheKey);
     if (cached) {
       return cached;
@@ -143,12 +149,8 @@ export class ConversationsService {
     const limit = filter.limit;
     const skip = (page - 1) * limit;
 
+    // Ownership and role scope (students: own cases; staff: their role; admins: all or the chosen section).
     const where: Prisma.ConversationWhereInput = conversationScope(currentUser);
-
-    // Ownership enforcement: students only see their own cases
-    if (currentUser.role === UserRole.STUDENT) {
-      where.studentId = currentUser.id;
-    }
 
     if (filter.status) {
       where.status = filter.status;
@@ -211,6 +213,12 @@ export class ConversationsService {
           _count: {
             select: { messages: true },
           },
+          // Chat-list preview. Prisma loads these for the whole page in one extra query.
+          messages: {
+            select: { content: true, senderType: true, createdAt: true },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: 1,
+          },
         },
         skip,
         take: limit,
@@ -222,7 +230,10 @@ export class ConversationsService {
     const totalPages = Math.ceil(total / limit);
 
     const result: PaginatedResponse<ConversationListItem> = {
-      data: conversations,
+      data: conversations.map(({ messages: [last], ...c }) => ({
+        ...c,
+        lastMessage: last ? { ...last, content: preview(last.content) } : null,
+      })),
       meta: {
         total,
         page,
@@ -245,13 +256,14 @@ export class ConversationsService {
     month: string | undefined,
     currentUser: CurrentUser,
   ): Promise<Record<string, number>> {
-    const admin = currentUser.role === UserRole.ADMIN;
-    const roleId = currentUser.staffRoleId || '__unassigned__';
+    // Admins see every role unless they picked a section; staff see their own role.
+    const admin = currentUser.role === UserRole.ADMIN && !currentUser.section;
+    const roleId = currentUser.section || currentUser.staffRoleId || '__unassigned__';
     const targetMonth = month && /^\d{4}-\d{2}$/.test(month)
       ? month
       : new Date().toISOString().slice(0, 7);
 
-    const cacheKey = `conv:cal:${currentUser.id}:${currentUser.role}:${targetMonth}`;
+    const cacheKey = `conv:cal:${currentUser.id}:${currentUser.role}:${currentUser.section ?? ''}:${targetMonth}`;
     const cached = this.cache.get<Record<string, number>>(cacheKey);
     if (cached) {
       return cached;
@@ -335,7 +347,7 @@ export class ConversationsService {
     const existing = await this.findOne(id, actor);
 
     const updated = await this.prisma.conversation.update({
-      where: { id },
+      where: { id: existing.id }, // `id` may be a case number such as "#A81F42"
       data: {
         status: dto.status ?? existing.status,
         category: dto.category ?? existing.category,
@@ -368,7 +380,7 @@ export class ConversationsService {
       },
     });
 
-    this.cache.invalidateTags('conversations', 'statistics', `conv:${id}`);
+    this.cache.invalidateTags('conversations', 'statistics', `conv:${id}`, `conv:${existing.id}`);
 
     return updated;
   }

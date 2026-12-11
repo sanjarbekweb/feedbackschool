@@ -1,3 +1,4 @@
+import { LoginLinks } from './login-links';
 import { Test, TestingModule } from '@nestjs/testing';
 import { UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -52,6 +53,7 @@ describe('AuthService', () => {
         { provide: JwtService, useValue: jwtService },
         { provide: AuditService, useValue: auditService },
         { provide: ConfigService, useValue: { get: (key: string) => (key === 'BOT_TOKEN' ? TG_TOKEN : undefined) } },
+        LoginLinks,
       ],
     }).compile();
 
@@ -150,6 +152,19 @@ describe('AuthService', () => {
     it('refuses forged launch data without touching the database', async () => {
       await expect(service.telegramLogin(tgInitData().replace('4242', '1'))).rejects.toThrow(UnauthorizedException);
       expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    });
+  });
+  describe('linkLogin (bot one-time link)', () => {
+    it('signs in the staff member the link was issued to, once', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'staff-1', role: UserRole.STAFF, isActive: true, credentialVersion: 1 });
+      const code = service.issueLoginLink('staff-1');
+      await expect(service.linkLogin(code)).resolves.toMatchObject({ user: { id: 'staff-1' } });
+      await expect(service.linkLogin(code)).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('refuses a link for someone who is no longer active staff', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'staff-1', role: UserRole.STAFF, isActive: false, credentialVersion: 1 });
+      await expect(service.linkLogin(service.issueLoginLink('staff-1'))).rejects.toThrow(UnauthorizedException);
     });
   });
 });

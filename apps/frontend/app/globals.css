@@ -3,58 +3,67 @@
 @tailwind utilities;
 
 /*
- * "Daftar" design tokens: exercise-book paper, fountain-pen ink, highlighter yellow.
- * See context/03-design-system.md. Every text/background pair meets WCAG AA in both themes.
+ * Design tokens (context/03-design-system.md). Calm and neutral, like the messengers people already use
+ * every day: white or near-black surfaces, one blue for actions, colour only where it carries meaning.
+ * Every text/background pair meets WCAG AA in both themes.
  */
 :root {
-  --bg: 245 247 251;          /* paper */
+  --bg: 244 245 247;
   --surface: 255 255 255;
-  --surface-2: 237 241 248;
-  --border: 223 228 238;
-  --border-strong: 196 205 222;
-  --fg: 20 33 61;             /* ink */
-  --fg-2: 52 65 94;
-  --muted: 92 104 132;
-  --accent: 38 69 199;        /* fountain-pen blue */
-  --accent-hover: 29 55 168;
-  --accent-fg: 30 52 150;
-  --accent-soft: 233 238 253;
+  --surface-2: 240 242 245;
+  --border: 229 231 235;
+  --border-strong: 209 213 219;
+  --fg: 17 20 24;
+  --fg-2: 55 60 68;
+  --muted: 101 108 120;
+  --accent: 0 106 220;        /* action blue */
+  --accent-hover: 0 92 194;
+  --accent-fg: 0 88 184;
+  --accent-soft: 232 241 253;
   --on-accent: 255 255 255;
-  --highlight: 255 216 77;    /* highlighter */
-  --on-highlight: 20 33 61;
-  --success: 31 122 77;
-  --success-soft: 229 244 236;
-  --warning: 138 90 0;
-  --warning-soft: 255 244 204;
-  --danger: 180 35 63;
+  --highlight: 0 106 220;     /* "waiting" dots and counters: the action colour, not a second one */
+  --on-highlight: 255 255 255;
+  --success: 22 128 72;
+  --success-soft: 230 245 236;
+  --warning: 150 95 0;
+  --warning-soft: 255 244 214;
+  --danger: 196 30 58;
   --danger-soft: 253 236 239;
-  --grid: 38 69 199;
+  --cat-general: 101 108 120;
+  --cat-academic: 0 106 220;
+  --cat-personal: 124 58 237;
+  --cat-social: 13 148 136;
+  --cat-urgent: 196 30 58;
   color-scheme: light;
 }
 
 .dark {
-  --bg: 13 20 36;             /* ink at night */
-  --surface: 20 29 49;
-  --surface-2: 28 39 64;
-  --border: 37 50 79;
-  --border-strong: 56 72 108;
-  --fg: 238 242 251;
-  --fg-2: 200 208 226;
-  --muted: 146 158 184;
-  --accent: 124 147 245;
-  --accent-hover: 152 171 248;
-  --accent-fg: 168 186 250;
-  --accent-soft: 30 40 82;
-  --on-accent: 13 20 36;
-  --highlight: 245 200 66;
-  --on-highlight: 20 33 61;
-  --success: 95 211 154;
-  --success-soft: 15 51 36;
-  --warning: 245 196 81;
-  --warning-soft: 58 46 10;
-  --danger: 244 124 147;
-  --danger-soft: 61 18 32;
-  --grid: 124 147 245;
+  --bg: 0 0 0;
+  --surface: 18 19 22;
+  --surface-2: 30 32 36;
+  --border: 41 44 49;
+  --border-strong: 62 66 73;
+  --fg: 241 243 245;
+  --fg-2: 205 209 215;
+  --muted: 148 155 166;
+  --accent: 77 160 255;
+  --accent-hover: 110 178 255;
+  --accent-fg: 125 186 255;
+  --accent-soft: 16 37 66;
+  --on-accent: 0 0 0;
+  --highlight: 77 160 255;
+  --on-highlight: 0 0 0;
+  --success: 74 210 140;
+  --success-soft: 12 44 29;
+  --warning: 240 190 80;
+  --warning-soft: 52 40 8;
+  --danger: 255 112 136;
+  --danger-soft: 58 16 26;
+  --cat-general: 148 155 166;
+  --cat-academic: 77 160 255;
+  --cat-personal: 176 140 255;
+  --cat-social: 60 200 185;
+  --cat-urgent: 255 112 136;
   color-scheme: dark;
 }
 
@@ -78,37 +87,20 @@ body {
 h1, h2, h3 { letter-spacing: -0.015em; text-wrap: balance; }
 p { text-wrap: pretty; }
 :focus-visible { outline: 3px solid rgb(var(--accent) / 0.55); outline-offset: 2px; border-radius: 8px; }
-::selection { background: rgb(var(--highlight) / 0.6); color: rgb(var(--on-highlight)); }
+::selection { background: rgb(var(--accent) / 0.22); }
 button, a, input, select, textarea { touch-action: manipulation; }
 button:disabled { cursor: not-allowed; opacity: 0.55; }
 
 @layer components {
-  .card { @apply rounded-2xl border border-line bg-surface; box-shadow: 0 1px 0 rgb(var(--border) / 0.6); }
+  .card { @apply rounded-2xl border border-line bg-surface; }
   .field {
-    @apply h-12 w-full rounded-xl border border-line-strong bg-surface px-4 text-base text-fg placeholder:text-muted
-      transition focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/15;
+    @apply h-12 w-full rounded-xl border border-transparent bg-surface-2 px-4 text-base text-fg placeholder:text-muted
+      transition focus:border-accent focus:bg-surface focus:outline-none focus:ring-4 focus:ring-accent/15;
   }
   .label { @apply mb-2 block text-[0.9375rem] font-semibold text-fg-2; }
   /* Phones: lists run edge to edge like a native app, without a card frame. */
   @media (max-width: 639px) {
     .flat-list { margin-inline: -1rem; border-radius: 0; border-inline-width: 0; box-shadow: none; }
-  }
-}
-
-@layer utilities {
-  /* Exercise-book squared paper. Used once, behind the landing hero. */
-  .paper-grid {
-    background-image:
-      linear-gradient(rgb(var(--grid) / 0.07) 1px, transparent 1px),
-      linear-gradient(90deg, rgb(var(--grid) / 0.07) 1px, transparent 1px);
-    background-size: 28px 28px;
-  }
-  /* A highlighter stroke behind text: marks what needs attention. */
-  .marker {
-    background-image: linear-gradient(transparent 55%, rgb(var(--highlight) / 0.75) 55%, rgb(var(--highlight) / 0.75) 92%, transparent 92%);
-    padding: 0 0.15em;
-    -webkit-box-decoration-break: clone;
-    box-decoration-break: clone;
   }
 }
 

@@ -21,12 +21,13 @@ export const STATUS: Record<string, { label: string; tone: Tone }> = {
   CLOSED: { label: 'Yopilgan', tone: 'neutral' },
 };
 
+/** `color` is a theme token (globals.css --cat-*), usable in inline styles and SVG. */
 export const CATEGORY: Record<string, { label: string; color: string }> = {
-  URGENT: { label: 'Shoshilinch', color: '#DC2626' },
-  ACADEMIC: { label: 'O‘qish', color: '#4F46E5' },
-  SOCIAL: { label: 'Munosabatlar', color: '#059669' },
-  PERSONAL: { label: 'Shaxsiy', color: '#D97706' },
-  GENERAL: { label: 'Umumiy', color: '#71717A' },
+  URGENT: { label: 'Shoshilinch', color: 'rgb(var(--cat-urgent))' },
+  ACADEMIC: { label: 'O‘qish', color: 'rgb(var(--cat-academic))' },
+  SOCIAL: { label: 'Munosabatlar', color: 'rgb(var(--cat-social))' },
+  PERSONAL: { label: 'Shaxsiy', color: 'rgb(var(--cat-personal))' },
+  GENERAL: { label: 'Umumiy', color: 'rgb(var(--cat-general))' },
 };
 
 const TZ = 'Asia/Tashkent';

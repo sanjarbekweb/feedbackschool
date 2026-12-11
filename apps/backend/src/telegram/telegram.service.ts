@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { AuthService } from '../auth/auth.service';
 import { Bot, BotError, Context, GrammyError, HttpError, InlineKeyboard, webhookCallback } from 'grammy';
 import { autoRetry } from '@grammyjs/auto-retry';
 import { Request, Response } from 'express';
@@ -31,6 +32,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
     private readonly messagesService: MessagesService,
     private readonly usersService: UsersService,
     private readonly notificationsService: NotificationsService,
+    private readonly authService: AuthService,
   ) {}
 
   /** One token for everyone. Falls back to the old student-bot variable so existing envs keep working. */
@@ -68,6 +70,8 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
           .catch(() => this.logger.warn(`Could not synchronize configured Telegram admin identity ${i + 1}.`)),
       ),
     );
+    const demoted = await this.usersService.demoteAdminsExcept(adminIds).catch(() => 0);
+    if (demoted) this.logger.log(`${demoted} admin(s) no longer in ADMIN_TELEGRAM_IDS are now staff.`);
   }
 
   private registerNotifiers() {
@@ -103,12 +107,13 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       // Transparently waits out Telegram 429 / 5xx instead of dropping the update.
       bot.api.config.use(autoRetry({ maxRetryAttempts: 3, maxDelaySeconds: 10 }));
       bot.catch((err) => this.handleBotError(err));
-      const panel = new PanelButton(bot.api, this.config.get<string>('DASHBOARD_URL'));
-      const teachers = new TeacherGroup(bot.api, this.config.get<string>('TEACHERS_CHAT_ID'));
+      const panel = new PanelButton(bot.api, this.config.get<string>('DASHBOARD_URL'), (userId) => this.authService.issueLoginLink(userId));
+      const teachers = new TeacherGroup(bot.api, this.config.get<string>('TEACHERS_CHAT_ID'), this.usersService);
       new SchoolBot(bot, this.conversationsService, this.messagesService, this.usersService, panel, teachers);
       this.bot = bot;
       void this.setCommands(bot);
       void this.syncPanelButtons(panel);
+      void teachers.syncAdmins();
 
       if (this.webhookMode) {
         const secret = this.config.get<string>('TELEGRAM_WEBHOOK_SECRET')!;

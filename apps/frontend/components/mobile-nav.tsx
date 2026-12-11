@@ -4,8 +4,9 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
-import { BarChart3, CheckCircle2, ChevronRight, Clock, Inbox, LogOut, Menu, Moon, Settings, Type, Users } from 'lucide-react';
-import { CurrentUser } from '@psychology/types';
+import { BarChart3, CheckCircle2, ChevronRight, Clock, Inbox, LayoutGrid, LogOut, Menu, Moon, Settings, Type, Users } from 'lucide-react';
+import { CurrentUser, UserRole } from '@psychology/types';
+import { useSection } from '@/lib/section';
 import { useLogout } from '@/lib/api';
 import { haptic } from '@/lib/pwa';
 import { ConnectionStatus } from '@/lib/sse';
@@ -32,15 +33,15 @@ const tabClass = (active: boolean) =>
   cn(
     // Labels stop growing past ~15 px so four tabs still fit at the largest text size; icons keep scaling.
     'relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[min(0.8125rem,15px)] font-semibold transition-colors',
-    active ? 'text-accent-fg' : 'text-muted',
+    active ? 'text-fg' : 'text-muted',
   );
 
 function TabIcon({ icon: Icon, active, count }: { icon: React.ComponentType<{ className?: string }>; active: boolean; count?: number }) {
   return (
-    <span className={cn('relative grid h-8 w-14 place-items-center rounded-full transition-colors', active && 'bg-accent-soft')}>
-      <Icon className="h-6 w-6" />
+    <span className="relative grid h-8 w-14 place-items-center">
+      <Icon className={cn('h-6 w-6', active && 'stroke-[2.4]')} />
       {count ? (
-        <span className="absolute -top-1.5 right-1 grid h-5 min-w-5 place-items-center rounded-full bg-highlight px-1 text-[0.6875rem] font-bold text-on-highlight ring-2 ring-surface">
+        <span className="absolute -top-1.5 right-1 grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1 text-[0.6875rem] font-bold text-on-accent ring-2 ring-surface">
           {count > 99 ? '99+' : count}
         </span>
       ) : null}
@@ -101,9 +102,11 @@ function MoreSheet({ open, onClose, user, connection }: { open: boolean; onClose
   const pathname = usePathname() ?? '';
   const { theme, toggleTheme } = useTheme();
   const logout = useLogout();
-  const role = roleOf(user);
+  const section = useSection();
+  const role = roleOf(user, section);
   const conn = CONNECTION[connection];
   const RoleIcon = role.icon;
+  const more = user.role === UserRole.ADMIN ? [{ label: 'Bo‘limni almashtirish', href: '/dashboard/section', icon: LayoutGrid }, ...MORE] : MORE;
 
   useEffect(() => {
     if (!open) return;
@@ -128,7 +131,7 @@ function MoreSheet({ open, onClose, user, connection }: { open: boolean; onClose
             onClick={onClose}
           />
           <motion.div
-            className="absolute inset-x-0 bottom-0 max-h-[88dvh] overflow-y-auto rounded-t-[1.75rem] bg-surface shadow-2xl"
+            className="absolute inset-x-0 bottom-0 max-h-[88dvh] overflow-y-auto rounded-t-3xl bg-surface"
             style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
@@ -144,7 +147,7 @@ function MoreSheet({ open, onClose, user, connection }: { open: boolean; onClose
             </div>
 
             <div className="flex items-center gap-3 px-5 pb-4 pt-2">
-              <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-accent-soft text-accent-fg">
+              <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-surface-2 text-fg-2">
                 <RoleIcon className="h-6 w-6" />
               </span>
               <div className="min-w-0 flex-1">
@@ -156,7 +159,7 @@ function MoreSheet({ open, onClose, user, connection }: { open: boolean; onClose
             </div>
 
             <ul className="border-y border-line">
-              {MORE.map(({ label, href, icon: Icon }) => {
+              {more.map(({ label, href, icon: Icon }) => {
                 const active = isActive(pathname, href);
                 return (
                   <li key={href}>

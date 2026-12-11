@@ -7,6 +7,7 @@ import { PrismaService } from '../database/prisma.service';
 import { LoginDto } from './dto/login.dto';
 import { AuditService } from '../audit/audit.service';
 import * as bcrypt from 'bcryptjs';
+import { LoginLinks } from './login-links';
 
 const INVALID_CREDENTIAL_HASH =
   '$2a$12$ESQ9vA5u/DHWvRGpft80beC4wB36MvG0N1Nai2U.MR0BSNeUyTYSO';
@@ -18,7 +19,36 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly auditService: AuditService,
     private readonly config: ConfigService,
+    private readonly links: LoginLinks,
   ) {}
+
+  /** A one-time link for the bot's "Brauzerda ochish" button: `/kirish#<code>`. */
+  issueLoginLink(userId: string) {
+    return this.links.issue(userId);
+  }
+
+  /** Signs in with a code from that link. The code works once and for 5 minutes. */
+  async linkLogin(code: string): Promise<{ user: CurrentUser; token: string }> {
+    const userId = this.links.redeem(code);
+    const user = userId ? await this.prisma.user.findUnique({ where: { id: userId } }) : null;
+    if (!user || !user.isActive || (user.role !== UserRole.STAFF && user.role !== UserRole.ADMIN)) {
+      throw new UnauthorizedException('Havola eskirgan yoki ishlatilgan. Botda «Panelni ochish» ni qayta bosing.');
+    }
+    const token = this.jwtService.sign({ sub: user.id, role: user.role, credentialVersion: user.credentialVersion });
+    await this.auditService.record({ actorId: user.id, action: 'STAFF_LOGIN', targetType: 'USER', targetId: user.id, metadata: { method: 'BOT_LINK' } });
+    return {
+      user: {
+        id: user.id,
+        telegramId: user.telegramId,
+        email: user.email,
+        role: user.role,
+        staffRoleId: user.staffRoleId,
+        displayName: user.displayName,
+        studentIdentifier: user.studentIdentifier,
+      },
+      token,
+    };
+  }
 
   /**
    * Sign-in for the dashboard opened inside the bot (Telegram Mini App).

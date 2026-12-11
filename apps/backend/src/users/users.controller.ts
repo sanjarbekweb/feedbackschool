@@ -48,6 +48,13 @@ export class UsersController {
     return { success: true, data: await this.usersService.createRole(dto.name, actor) };
   }
 
+  /** Admins of the teachers' Telegram group, to add them as staff in one tap. */
+  @Get('group-leaders')
+  @Roles(UserRole.ADMIN)
+  async groupLeaders() {
+    return { success: true, data: await this.usersService.listGroupLeaders() };
+  }
+
   @Get('staff')
   @Roles(UserRole.ADMIN)
   async staff(@Query() query: PaginationDto) {

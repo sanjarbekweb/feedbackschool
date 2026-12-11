@@ -168,7 +168,7 @@ export default function ConversationPage() {
           {menuOpen && (
             <>
               <button type="button" aria-label="Menyuni yopish" className="fixed inset-0 z-30 cursor-default sm:hidden" onClick={() => setMenuOpen(false)} />
-              <div role="menu" className="absolute right-2 top-full z-40 mt-1 grid w-60 gap-2 rounded-2xl border border-line bg-surface p-2 shadow-xl sm:hidden [&>*]:w-full [&>*]:justify-start">
+              <div role="menu" className="absolute right-2 top-full z-40 mt-1 grid w-60 gap-2 rounded-2xl border border-line bg-surface p-2 sm:hidden [&>*]:w-full [&>*]:justify-start">
                 {actions}
               </div>
             </>
@@ -176,7 +176,7 @@ export default function ConversationPage() {
         </header>
 
         {/* Messages */}
-        <div className="flex-1 space-y-3 overflow-y-auto overscroll-y-contain bg-bg px-3 py-4 sm:space-y-4 sm:px-6 sm:py-6 lg:px-10">
+        <div className="flex-1 space-y-1.5 overflow-y-auto overscroll-y-contain bg-bg px-3 py-4 sm:px-6 sm:py-6 lg:px-10">
           {messages && messages.meta.hasNextPage && (
             <div className="text-center">
               <Button variant="secondary" onClick={() => setPage((p) => p + 1)}>Eskiroq xabarlar</Button>
@@ -196,15 +196,14 @@ export default function ConversationPage() {
                 <div className={cn('flex', staff ? 'justify-end' : 'justify-start')}>
                   <div
                     className={cn(
-                      'max-w-[88%] rounded-2xl px-4 py-3 sm:max-w-[75%] xl:max-w-[62%]',
-                      staff ? 'rounded-br-md bg-accent text-on-accent' : 'rounded-bl-md border border-line bg-surface text-fg',
+                      'max-w-[85%] rounded-2xl px-3.5 py-2 sm:max-w-[70%] xl:max-w-[60%]',
+                      staff ? 'rounded-br-md bg-accent text-on-accent' : 'rounded-bl-md bg-surface text-fg',
                     )}
                   >
-                    <div className={cn('mb-1 flex items-center gap-2 text-sm', staff ? 'text-on-accent/80' : 'text-muted')}>
-                      <span className="font-semibold">{staff ? `${role} (siz)` : name}</span>
-                      <time dateTime={String(m.createdAt)}>{fmt.time(m.createdAt)}</time>
-                    </div>
                     <p className="select-text whitespace-pre-wrap break-words text-base leading-relaxed">{m.content}</p>
+                    <time dateTime={String(m.createdAt)} className={cn('mt-0.5 block text-right text-xs', staff ? 'text-on-accent/75' : 'text-muted')}>
+                      {fmt.time(m.createdAt)}
+                    </time>
                   </div>
                 </div>
               </React.Fragment>

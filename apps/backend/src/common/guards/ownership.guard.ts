@@ -5,7 +5,6 @@ import {
   ExecutionContext,
   NotFoundException,
 } from '@nestjs/common';
-import { UserRole } from '@psychology/types';
 import { PrismaService } from '../../database/prisma.service';
 
 @Injectable()
@@ -21,18 +20,14 @@ export class ConversationOwnershipGuard implements CanActivate {
       return false;
     }
 
-    // Staff and Admin have authority across all conversations
-    if (user.role === UserRole.ADMIN) {
-      return true;
-    }
-
     if (!conversationId) {
       return true;
     }
 
-    // Students may only access their own conversations
+    // Everyone is checked, admins too: nobody may open a case they wrote themselves (a staff member
+    // writing as a parent). `id` may be the case number ("#A81F42").
     const conversation = await this.prisma.conversation.findUnique({
-      where: { id: conversationId },
+      where: String(conversationId).startsWith('#') ? { caseId: conversationId } : { id: conversationId },
       select: { studentId: true, recipientRoleId: true },
     });
 

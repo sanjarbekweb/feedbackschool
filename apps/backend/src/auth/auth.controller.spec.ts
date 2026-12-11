@@ -8,7 +8,7 @@ describe('AuthController routes', () => {
     .filter((path): path is string => typeof path === 'string');
 
   it('offers only sign-in methods that prove who you are', () => {
-    expect(routes.sort()).toEqual(['login', 'logout', 'me', 'telegram']);
+    expect(routes.sort()).toEqual(['link', 'login', 'logout', 'me', 'telegram']);
   });
 
   it('has no passwordless role picker (anyone could sign in as staff)', () => {

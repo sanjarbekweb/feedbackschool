@@ -9,7 +9,7 @@
  Director ┘   (grammY, SchoolBot)   │   ▲          └── staff: Panel in bot or email
                                     ▼   │
                        PostgreSQL (Prisma) ── in-memory tag cache (30–60 s)
-        users · conversations · messages · notification_jobs (outbox) · bot_sessions · audit_logs
+        users · conversations · messages · notification_jobs (outbox) · bot_sessions · audit_logs · group_members
 ```
 
 - **One backend process** hosts the REST API, the SSE stream, the notification outbox worker and the bot.
@@ -18,7 +18,7 @@
   - anyone else → **StudentFlow** (write to a role, see my conversations, reply). This covers students, parents and teachers who are not staff: all have `role = STUDENT`, and `users.kind` (`STUDENT | PARENT | TEACHER`) says who they are.
   - staff in **parent mode** → StudentFlow too (`session.asParent`, set by "👨‍👩‍👧 Ota-ona sifatida yozish" or any `student:*` button; cleared by "⬅️ Xodim paneliga" or `/start`; see `SchoolBot.chooseMode`). Their kind is always PARENT, the profile sits on their own `users` row, and their own role is not offered as a recipient. Staff and admins are excluded from cases they wrote (`studentId = self`) in `conversationScope`, `assertConversationAccess` and staff notifications.
 - The bot and the dashboard never talk to each other; both call the same services.
-- Only private chats are handled. The bot is in the teachers' group only to check membership; group updates are dropped.
+- Only private chats get answers. In the teachers' group the bot never replies; it only notes who joins, leaves or writes (ids and Telegram names, never text) into `group_members`, and on every start reads the group's admins ("leaders", `isAdmin`). Settings lists the leaders to add as staff in one tap (`GET /api/users/group-leaders`). Telegram does not let bots download a full member list, so unknown people are still checked once with `getChatMember` and then remembered.
 
 ## Backend layout (`apps/backend/src`)
 
@@ -38,7 +38,7 @@
 ## Key flows
 
 **Who is writing (asked once)**
-Before a new message or a reply, `StudentFlow.requireProfile` calls `missingStep(user)` (`telegram/bot/student-profile.ts`). No kind yet → "Siz kimsiz?" with three buttons (`AWAITING_KIND`, callback `student:kind:<KIND>`). Then each kind answers its own questions: student name + class, parent name + child name (`users.childName`) + child's class (`users.className`), teacher name only (states `AWAITING_NAME`, `AWAITING_CHILD_NAME`, `AWAITING_CLASS`; `session.afterProfile` remembers whether to continue to the recipients or to the reply). Someone with a class but no kind counts as a student (`kindOf`). If `TEACHERS_CHAT_ID` is set and the person is a member of that Telegram group (`telegram/bot/teacher-group.ts`, `getChatMember`, cached 10 min), they are saved as TEACHER before the question and asked only the name. Input is cleaned by the same file (class normalised to `7-B`, grades 1–11). `UsersService.updateStudentProfile` saves it, refreshes the identity cache and invalidates the `conversations` cache tag. Help screen: "✏️ Ma’lumotlarimni o‘zgartirish" (starts from the kind question). Staff see `describePerson`; the panel uses `personDetail` / `personBadge` in `lib/labels.ts`. Panel search matches case number, name, child's name and class.
+Before a new message or a reply, `StudentFlow.requireProfile` calls `missingStep(user)` (`telegram/bot/student-profile.ts`). No kind yet → "Siz kimsiz?" with three buttons (`AWAITING_KIND`, callback `student:kind:<KIND>`). Then each kind answers its own questions: student name + class, parent name + child name (`users.childName`) + child's class (`users.className`), teacher name only (states `AWAITING_NAME`, `AWAITING_CHILD_NAME`, `AWAITING_CLASS`; `session.afterProfile` remembers whether to continue to the recipients or to the reply). Someone with a class but no kind counts as a student (`kindOf`). If `TEACHERS_CHAT_ID` is set and the person is a member of that Telegram group (`telegram/bot/teacher-group.ts`: memory 10 min, then `group_members`, then one `getChatMember`), they are saved as TEACHER before the question. The name is taken from the Telegram profile (`telegramName`, first + last name with emojis stripped) and asked only when that is not usable; so a teacher usually answers nothing. New cases are limited to 5 per person per 30 minutes and follow-ups to 30 per 10 minutes (`SendLimit` in student.flow.ts). Input is cleaned by the same file (class normalised to `7-B`, grades 1–11). `UsersService.updateStudentProfile` saves it, refreshes the identity cache and invalidates the `conversations` cache tag. Help screen: "✏️ Ma’lumotlarimni o‘zgartirish" (starts from the kind question). Staff see `describePerson`; the panel uses `personDetail` / `personBadge` in `lib/labels.ts`. Panel search matches case number, name, child's name and class.
 
 **Student writes (new conversation)**
 `Yangi xabar` → (name/class if missing) → choose role (1/3) → choose topic (2/3) → type message (3/3) → bot confirms instantly while the DB write runs in parallel → `createConversation` inserts conversation + message + one STAFF notification job per member of that role (admins if the role has nobody) in one transaction → outbox sends "🔔 Yangi murojaat" to each staff member's private chat.
@@ -76,3 +76,9 @@ Active staff get a per-chat menu button "Panel" (`telegram/bot/panel-button.ts`,
 
 ## Scaling assumptions
 Single replica, one school (hundreds of students, < 20 staff). The cache, the per-user session lock and SSE fan-out are process-local. When a second replica is needed: Redis for cache/session/SSE, outbox drain as a separate worker.
+
+## Admin sections (2026-12-11)
+An admin can look at one section (staff role) at a time. The dashboard keeps the choice in localStorage (`lib/section.ts`) and sends it as `X-Section` (EventSource: `?section=`). `JwtStrategy` reads it for ADMIN only (`sectionFor`) into `CurrentUser.section`; `conversationScope`, the calendar, statistics and the SSE filter narrow to that role. Opening a case by link is still allowed across sections. `GET /api/statistics/sections` gives every active role with its waiting and total counts in one grouped query. The token is read from the Authorization header first, then the cookie, then `?token=` (request logs strip `token`).
+
+## Staff sign-in without a password (2026-12-11)
+Staff keyboard → **Panelni ochish** (or `/panel`) → inline **Telegramda ochish** (Mini App → `/tg` → `POST /api/auth/telegram` with signed `initData`) or **Brauzerda ochish** (one-time link `/kirish#code` from `LoginLinks`, in memory, 5 min, single use → `POST /api/auth/link`). Both set the same 24 h session. Email + password (`POST /api/auth/login`) remains only for an admin account without Telegram.

@@ -159,3 +159,16 @@ model BotSession {
   @@index([expiresAt])
   @@map("bot_sessions")
 }
+
+/// People known to be in the teachers' Telegram group (TEACHERS_CHAT_ID), so the bot need not ask Telegram each time.
+/// Filled from the group's admin list on start, join/leave service messages and positive membership checks.
+/// `isAdmin`: an admin of that group (the school's "leaders"), listed in Sozlamalar to add as staff.
+model GroupMember {
+  telegramId String   @id
+  name       String?
+  isAdmin    Boolean  @default(false)
+  updatedAt  DateTime @updatedAt
+
+  @@index([isAdmin])
+  @@map("group_members")
+}

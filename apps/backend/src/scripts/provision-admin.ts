@@ -81,6 +81,19 @@ async function main(): Promise<void> {
     throw new Error('The admin password must contain between 12 and 128 characters.');
   }
 
+  // Runs on every container start: when nothing changed, keep the stored hash and credential version,
+  // so a redeploy does not sign the admin out everywhere (review 2026-12-11).
+  const current = await prisma.user.findUnique({ where: { email }, select: { role: true, isActive: true, passwordHash: true } });
+  if (
+    current?.role === UserRole.ADMIN &&
+    current.isActive &&
+    current.passwordHash &&
+    (await bcrypt.compare(password, current.passwordHash))
+  ) {
+    stdout.write('Admin credentials already up to date.\n');
+    return;
+  }
+
   const passwordHash = await bcrypt.hash(password, 12);
 
   await prisma.$transaction(async (tx) => {

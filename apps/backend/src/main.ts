@@ -83,7 +83,7 @@ async function bootstrap() {
     origin: (origin, callback) => callback(null, isAllowed(origin)),
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'X-Section'],
   });
 
   const port = process.env.PORT || 3001;

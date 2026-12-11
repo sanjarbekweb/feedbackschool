@@ -1,8 +1,10 @@
 'use client';
 
 import React from 'react';
-import { Moon, Sun } from 'lucide-react';
-import { CurrentUser } from '@psychology/types';
+import Link from 'next/link';
+import { ChevronDown, Moon, Sun } from 'lucide-react';
+import { CurrentUser, UserRole } from '@psychology/types';
+import { useSection } from '@/lib/section';
 import { useTheme } from '@/components/theme-provider';
 import { CONNECTION, roleOf } from '@/components/sidebar';
 import { TextSizeButton } from '@/components/text-size-control';
@@ -15,29 +17,40 @@ import { cn } from '@/lib/utils';
  */
 export function Navbar({ user, connection }: { user: CurrentUser; connection: ConnectionStatus }) {
   const { theme, toggleTheme } = useTheme();
-  const role = roleOf(user);
+  const section = useSection();
+  const role = roleOf(user, section);
   const RoleIcon = role.icon;
   const conn = CONNECTION[connection];
-  const iconBtn = 'grid h-11 w-11 place-items-center rounded-xl text-fg-2 transition hover:bg-surface-2 hover:text-fg';
+  const admin = user.role === UserRole.ADMIN;
+  const iconBtn = 'grid h-11 w-11 place-items-center rounded-full text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg';
+  const title = (
+    <>
+      <span className="truncate">{role.label}</span>
+      {admin && <ChevronDown className="h-4 w-4 shrink-0 text-muted" />}
+    </>
+  );
 
   return (
     <header
-      className="sticky top-0 z-20 shrink-0 border-b border-line bg-surface/90 backdrop-blur-lg"
+      className="sticky top-0 z-20 shrink-0 border-b border-line bg-surface/85 backdrop-blur-xl"
       style={{ paddingTop: 'env(safe-area-inset-top)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}
     >
-      <div className="flex h-14 items-center justify-between gap-3 px-4 sm:h-16 sm:px-6 lg:h-20 lg:px-10">
+      <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6 lg:h-16 lg:px-10">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="hidden h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-fg lg:grid">
-            <RoleIcon className="h-5 w-5" />
-          </span>
+          <RoleIcon className="hidden h-5 w-5 shrink-0 text-muted lg:block" />
           <div className="min-w-0 leading-tight">
-            <p className="truncate text-base font-semibold text-fg">{role.label}</p>
+            {admin ? (
+              <Link href="/dashboard/section" className="flex min-w-0 items-center gap-1 text-base font-semibold text-fg" aria-label={`Bo‘lim: ${role.label}. Almashtirish`}>
+                {title}
+              </Link>
+            ) : (
+              <p className="flex min-w-0 items-center gap-1 text-base font-semibold text-fg">{title}</p>
+            )}
             {connection !== 'connected' && (
               <p className="flex items-center gap-1.5 text-sm text-muted lg:hidden">
                 <span className={cn('h-2 w-2 rounded-full', conn.dot)} /> {conn.label}
               </p>
             )}
-            <p className="hidden text-sm text-muted lg:block">kabineti</p>
           </div>
         </div>
 

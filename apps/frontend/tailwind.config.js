@@ -22,6 +22,13 @@ module.exports = {
         'on-accent': token('on-accent'),
         highlight: token('highlight'),
         'on-highlight': token('on-highlight'),
+        cat: {
+          general: token('cat-general'),
+          academic: token('cat-academic'),
+          personal: token('cat-personal'),
+          social: token('cat-social'),
+          urgent: token('cat-urgent'),
+        },
         success: token('success'),
         'success-soft': token('success-soft'),
         warning: token('warning'),

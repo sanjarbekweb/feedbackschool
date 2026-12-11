@@ -1,17 +1,38 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
-import { ExtractJwt, Strategy } from 'passport-jwt';
+import { Strategy } from 'passport-jwt';
 import { Request } from 'express';
 import { UsersService } from '../users/users.service';
-import { CurrentUser } from '@psychology/types';
+import { CurrentUser, UserRole } from '@psychology/types';
 import { ConfigService } from '@nestjs/config';
-import { UserRole } from '@psychology/types';
 
 interface CachedUserValidation {
   currentUser: CurrentUser;
   credentialVersion: number;
-  isActive: boolean;
   expiresAt: number;
+}
+
+const SECTION = /^[\w-]{1,64}$/;
+
+/**
+ * Where the token comes from, freshest first. The Authorization header is what the dashboard just stored
+ * after signing in; a cookie can be an old session left in the same browser (for example a role-picker
+ * cookie in Telegram's in-app browser), so it only counts when there is no header (review 2026-12-11).
+ * `?token=` is for EventSource, which cannot send headers; request logs strip it (app.module.ts).
+ */
+export function extractToken(request: Request): string | null {
+  const [scheme, value] = (request.headers.authorization ?? '').split(' ');
+  if (scheme === 'Bearer' && value) return value;
+  const cookie = request.cookies?.['access_token'];
+  if (typeof cookie === 'string' && cookie) return cookie;
+  return typeof request.query?.token === 'string' ? request.query.token : null;
+}
+
+/** The dashboard section an admin is looking at (`X-Section`, or `?section=` for EventSource). Staff: never. */
+export function sectionFor(user: CurrentUser, request: Request): string | null {
+  if (user.role !== UserRole.ADMIN) return null;
+  const raw = request.get?.('x-section') ?? request.query?.section;
+  return typeof raw === 'string' && SECTION.test(raw) ? raw : null;
 }
 
 @Injectable()
@@ -23,46 +44,26 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     configService: ConfigService,
   ) {
     super({
-      jwtFromRequest: ExtractJwt.fromExtractors([
-        (request: Request) => {
-          let token = null;
-          if (request && request.cookies) {
-            token = request.cookies['access_token'];
-          }
-          if (!token && request.headers.authorization) {
-            const parts = request.headers.authorization.split(' ');
-            if (parts.length === 2 && parts[0] === 'Bearer') {
-              token = parts[1];
-            }
-          }
-          if (!token && request.query && typeof request.query.token === 'string') {
-            token = request.query.token;
-          }
-          return token;
-        },
-      ]),
+      jwtFromRequest: extractToken,
       ignoreExpiration: false,
       secretOrKey: configService.getOrThrow<string>('JWT_SECRET'),
+      passReqToCallback: true,
     });
   }
 
-  async validate(payload: {
-    sub: string;
-    role: UserRole;
-    credentialVersion: number;
-  }): Promise<CurrentUser> {
+  async validate(request: Request, payload: { sub: string; role: UserRole; credentialVersion: number }): Promise<CurrentUser> {
+    const user = await this.load(payload);
+    // A copy per request: the section belongs to this request, the cached user is shared.
+    return { ...user, section: sectionFor(user, request) };
+  }
+
+  private async load(payload: { sub: string; credentialVersion: number }): Promise<CurrentUser> {
     const now = Date.now();
     const cached = this.userCache.get(payload.sub);
     if (cached && now < cached.expiresAt) {
-      if (
-        !cached.isActive ||
-        cached.credentialVersion !== payload.credentialVersion ||
-        (cached.currentUser.role !== UserRole.STAFF && cached.currentUser.role !== UserRole.ADMIN)
-      ) {
-        this.userCache.delete(payload.sub);
-        throw new UnauthorizedException('Seans tugadi. Qayta kiring.');
-      }
-      return cached.currentUser;
+      if (cached.credentialVersion === payload.credentialVersion) return cached.currentUser;
+      this.userCache.delete(payload.sub);
+      throw new UnauthorizedException('Seans tugadi. Qayta kiring.');
     }
 
     const user = await this.usersService.findById(payload.sub);
@@ -85,14 +86,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       displayName: user.displayName,
       studentIdentifier: user.studentIdentifier,
     };
-
-    this.userCache.set(payload.sub, {
-      currentUser,
-      credentialVersion: user.credentialVersion,
-      isActive: user.isActive,
-      expiresAt: now + 30_000,
-    });
-
+    // Only active staff/admins are cached, so a hit needs no further checks than the credential version.
+    this.userCache.set(payload.sub, { currentUser, credentialVersion: user.credentialVersion, expiresAt: now + 30_000 });
     return currentUser;
   }
 }

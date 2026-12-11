@@ -17,7 +17,13 @@ export class RealtimeController {
   @Roles(UserRole.STAFF, UserRole.ADMIN)
   sendEvents(@CurrentUser() actor: Actor): Observable<MessageEvent> {
     const events = this.realtimeService.getEventStream().pipe(
-      filter(event => actor.role === UserRole.ADMIN || (!!actor.staffRoleId && event.recipientRoleId === actor.staffRoleId)),
+      // Staff: their role. Admins: everything, or only the section they are looking at.
+      // Fails closed: staff without a role get nothing.
+      filter((event) =>
+        actor.role === UserRole.ADMIN
+          ? !actor.section || event.recipientRoleId === actor.section
+          : !!actor.staffRoleId && event.recipientRoleId === actor.staffRoleId,
+      ),
       map((event) => ({
         data: event,
         type: event.type,

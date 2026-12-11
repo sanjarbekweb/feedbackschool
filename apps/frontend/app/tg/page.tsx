@@ -1,16 +1,23 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { MessageCircleHeart } from 'lucide-react';
-import { ApiError, apiClient, setAuthToken } from '@/lib/api';
+import { CurrentUser } from '@psychology/types';
+import { ApiError, apiClient, homeFor, setAuthToken } from '@/lib/api';
 import { postTelegramEvent, readTelegramInitData } from '@/lib/telegram';
-import { Alert, Loading, buttonClass } from '@/components/ui';
+import { Alert, Loading } from '@/components/ui';
 
 /**
  * Entry point of the dashboard when it is opened from the bot's "Panel" button.
- * Signs the staff member in with Telegram's signed launch data, then opens the dashboard.
+ * Signs the staff member in with Telegram's signed launch data, then: admins (for example the principal)
+ * choose a section, staff go straight to their cases. Client-side navigation, with the signed-in user
+ * handed to the dashboard, so there is no second page load and no second /me request.
  */
 export default function TelegramEntryPage() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -22,13 +29,15 @@ export default function TelegramEntryPage() {
       setError('Bu sahifa Telegram botidagi “Panel” tugmasi orqali ochiladi.');
       return;
     }
-    apiClient<{ token?: string }>('/api/auth/telegram', { method: 'POST', body: JSON.stringify({ initData }) })
+    router.prefetch('/dashboard');
+    apiClient<{ token?: string; user: CurrentUser }>('/api/auth/telegram', { method: 'POST', body: JSON.stringify({ initData }) })
       .then((res) => {
         if (res?.token) setAuthToken(res.token);
-        window.location.replace('/dashboard');
+        queryClient.setQueryData(['currentUser'], res.user);
+        router.replace(homeFor(res.user));
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : 'Ulanib bo‘lmadi. Panelni qayta oching.'));
-  }, []);
+  }, [router, queryClient]);
 
   return (
     <main className="flex min-h-dvh items-center justify-center px-4 py-12">
@@ -40,7 +49,7 @@ export default function TelegramEntryPage() {
         {error ? (
           <div className="mt-6 space-y-4 text-left">
             <Alert>{error}</Alert>
-            <a href="/login" className={buttonClass('secondary', 'lg') + ' w-full'}>Pochta va parol bilan kirish</a>
+            <p className="text-[0.9375rem] text-muted">Botda /start ni bosing, keyin «Panelni ochish».</p>
           </div>
         ) : (
           <Loading label="Kirilmoqda…" className="mt-6" />

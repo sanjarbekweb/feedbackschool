@@ -103,6 +103,24 @@ export class UsersService {
     return user;
   }
 
+  /**
+   * Telegram admins removed from ADMIN_TELEGRAM_IDS become ordinary staff and are signed out (review 2026-12-11).
+   * Email-only admins (provisioned with a password) are not touched. An empty list changes nothing, so a
+   * missing variable can never demote everyone.
+   */
+  async demoteAdminsExcept(telegramIds: string[]) {
+    if (!telegramIds.length) return 0;
+    const { count } = await this.prisma.user.updateMany({
+      where: { role: UserRole.ADMIN, telegramId: { not: null, notIn: telegramIds } },
+      data: { role: UserRole.STAFF, credentialVersion: { increment: 1 } },
+    });
+    if (count) {
+      this.telegramUserCache.clear();
+      this.rolesCache.clear();
+    }
+    return count;
+  }
+
   /** Telegram chats of every staff/admin account, for per-chat bot settings (the Panel button). */
   async listStaffChats() {
     return this.prisma.user.findMany({
@@ -269,6 +287,51 @@ export class UsersService {
     this.telegramUserCache.clear();
     this.studentCache.clear();
     return result;
+  }
+
+  // ─── Teachers' Telegram group (see telegram/bot/teacher-group.ts) ─────────────
+
+  async isGroupMember(telegramId: string) {
+    return Boolean(await this.prisma.groupMember.findUnique({ where: { telegramId }, select: { telegramId: true } }));
+  }
+
+  /** Upserts members; `isAdmin` is only ever raised here (the admin sync lowers it with `resetGroupAdmins`). */
+  async saveGroupMembers(members: { telegramId: string; name?: string | null; isAdmin?: boolean }[]) {
+    if (!members.length) return;
+    await this.prisma.$transaction(
+      members.map(({ telegramId, name, isAdmin }) =>
+        this.prisma.groupMember.upsert({
+          where: { telegramId },
+          create: { telegramId, name: name ?? null, isAdmin: Boolean(isAdmin) },
+          update: { ...(name && { name }), ...(isAdmin && { isAdmin: true }) },
+        }),
+      ),
+    );
+  }
+
+  async removeGroupMember(telegramId: string) {
+    await this.prisma.groupMember.deleteMany({ where: { telegramId } });
+  }
+
+  /** Before re-reading the group's admin list: nobody is an admin until Telegram says so again. */
+  async resetGroupAdmins(keep: string[]) {
+    await this.prisma.groupMember.updateMany({ where: { isAdmin: true, telegramId: { notIn: keep } }, data: { isAdmin: false } });
+  }
+
+  /** The group's admins (school leaders), with whether each is already set up as staff. For Sozlamalar. */
+  async listGroupLeaders() {
+    const leaders = await this.prisma.groupMember.findMany({
+      where: { isAdmin: true },
+      select: { telegramId: true, name: true },
+      orderBy: { name: 'asc' },
+      take: 100,
+    });
+    const staff = await this.prisma.user.findMany({
+      where: { telegramId: { in: leaders.map((l) => l.telegramId) }, role: { in: [UserRole.STAFF, UserRole.ADMIN] } },
+      select: { telegramId: true },
+    });
+    const isStaff = new Set(staff.map((u) => u.telegramId));
+    return leaders.map((l) => ({ ...l, isStaff: isStaff.has(l.telegramId) }));
   }
 
   async loadBotSession(id: string) {

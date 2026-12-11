@@ -9,7 +9,7 @@ import { PanelButton } from './panel-button';
 import { TeacherGroup } from './teacher-group';
 import { StaffContext, StaffFlow } from './staff.flow';
 import { StudentFlow } from './student.flow';
-import { BTN, COMMON, S, T, category, preview, roleLabel } from './texts';
+import { BTN, COMMON, S, T, category, labels, preview, roleLabel } from './texts';
 
 /** Telegram's hard limit is 4096; keep room for the header and markup. */
 const NOTICE_BUDGET = 3500;
@@ -35,9 +35,9 @@ export class SchoolBot {
     this.student = new StudentFlow(this.kit, conversationsService, messagesService, usersService, teachers);
     this.staff = new StaffFlow(this.kit, conversationsService, messagesService, usersService, panel);
 
-    // Group chats are ignored entirely: the bot is a private help line. It sits in the teachers' group only so
-    // it may ask Telegram who is a member. (The session middleware drops group updates too; this states it up front.)
-    bot.drop((ctx) => ctx.chat?.type !== 'private');
+    // Group chats get no answers: the bot is a private help line. In the teachers' group it only notes who
+    // joins, leaves or writes (ids and names, never the text), to keep the teacher list current.
+    bot.use(async (ctx, next) => (ctx.chat?.type === 'private' ? next() : teachers.observe(ctx)));
     bot.command('id', (ctx) => ctx.reply(COMMON.myId(ctx.from!.id), { parse_mode: 'HTML' }));
     bot.use(this.kit.middleware());
     bot.use((ctx, next) => this.identify(ctx, next));
@@ -58,8 +58,9 @@ export class SchoolBot {
       const text = ctx.message?.text;
       const data = ctx.callbackQuery?.data;
       const asParent = Boolean(this.kit.session(id).asParent);
-      if (!asParent && (text === BTN.asParent || data?.startsWith('student:'))) this.kit.setParentMode(id, true);
-      else if (asParent && (text === BTN.toStaff || text?.startsWith('/start'))) this.kit.setParentMode(id, false);
+      const is = (key: Parameters<typeof labels>[0]) => Boolean(text && labels(key).includes(text));
+      if (!asParent && (is('asParent') || data?.startsWith('student:'))) this.kit.setParentMode(id, true);
+      else if (asParent && (is('toStaff') || text?.startsWith('/start'))) this.kit.setParentMode(id, false);
     }
     await next();
   }
