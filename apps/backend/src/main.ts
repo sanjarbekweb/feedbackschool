@@ -79,13 +79,8 @@ async function bootstrap() {
 
   // Cross-Origin Resource Sharing
   app.enableCors({
-    origin: (origin, callback) => {
-      if (isAllowed(origin)) {
-        callback(null, true);
-      } else {
-        callback(new Error('CORS bloklandi: ruxsat berilmagan manzil.'));
-      }
-    },
+    // A refused origin gets no CORS headers (the browser blocks it), not a 500.
+    origin: (origin, callback) => callback(null, isAllowed(origin)),
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
