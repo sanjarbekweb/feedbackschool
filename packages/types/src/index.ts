@@ -14,6 +14,14 @@ export const UserRole = {
 } as const;
 export type UserRole = (typeof UserRole)[keyof typeof UserRole];
 
+/** Who writes through the bot. Every non-staff account is role STUDENT; this says who they really are. */
+export const PersonKind = {
+  STUDENT: 'STUDENT',
+  PARENT: 'PARENT',
+  TEACHER: 'TEACHER',
+} as const;
+export type PersonKind = (typeof PersonKind)[keyof typeof PersonKind];
+
 export const ConversationStatus = {
   UNANSWERED: 'UNANSWERED',
   IN_PROGRESS: 'IN_PROGRESS',
@@ -53,6 +61,8 @@ export interface User {
   studentIdentifier?: string | null;
   fullName?: string | null;
   className?: string | null;
+  kind?: PersonKind | null;
+  childName?: string | null;
   createdAt: Date | string;
   updatedAt: Date | string;
 }
@@ -174,6 +184,8 @@ export interface StudentReference {
   studentIdentifier: string | null;
   fullName: string | null;
   className: string | null;
+  kind: PersonKind | null;
+  childName: string | null;
 }
 
 export interface ConversationListItem {
@@ -234,6 +246,8 @@ export interface StudentDirectoryItem {
   studentIdentifier: string | null;
   fullName: string | null;
   className: string | null;
+  kind: PersonKind | null;
+  childName: string | null;
   createdAt: Date | string;
   _count: {
     conversations: number;

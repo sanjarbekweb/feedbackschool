@@ -1,5 +1,5 @@
 import { Bot, Context } from 'grammy';
-import { ConversationCategory, ConversationStatus, SenderType, UserRole } from '@psychology/types';
+import { ConversationCategory, ConversationStatus, PersonKind, SenderType, UserRole } from '@psychology/types';
 import { ConversationsService } from '../conversations/conversations.service';
 import { MessagesService } from '../messages/messages.service';
 import { UsersService } from '../users/users.service';
@@ -142,73 +142,136 @@ describe('Unified school bot', () => {
     });
   });
 
-  describe('student name and class (staff see who wrote)', () => {
+  describe('who is writing: student, parent or teacher (staff see who wrote)', () => {
     const ID = 4040;
-    const student = (extra: Record<string, unknown> = {}) =>
+    const person = (extra: Record<string, unknown> = {}) =>
       ({ id: 'stu', telegramId: String(ID), role: UserRole.STUDENT, isActive: true, ...extra }) as any;
     const flow = () => schoolBot.student as any;
+    /** Each profile update returns the person with everything saved so far. */
+    const remember = (start: Record<string, unknown> = {}) => {
+      let saved = { ...start };
+      usersService.getOrCreateStudent.mockImplementation(async () => person(saved));
+      usersService.updateStudentProfile.mockImplementation(async (_id, data) => {
+        saved = { ...saved, ...data };
+        return person(saved);
+      });
+    };
+    const tapKind = (kind: string) => flow().chooseKind(fakeCtx(ID), kind);
+    const answer = async (text: string) => {
+      const ctx = fakeCtx(ID);
+      await flow().saveProfileAnswer(ctx, schoolBot.kit.session(ID), text);
+      return ctx;
+    };
 
-    it('asks for the name before a new message when it is not known', async () => {
-      usersService.getOrCreateStudent.mockResolvedValue(student());
+    it('asks who is writing before a new message from someone new', async () => {
+      remember();
       const ctx = fakeCtx(ID);
       await flow().sendRecipients(ctx);
-      expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('1/2 · Ismingiz'), expect.any(Object));
-      expect(schoolBot.kit.session(ID)).toMatchObject({ state: BotState.AWAITING_NAME, afterProfile: 'compose' });
+      expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('Siz kimsiz?'), expect.any(Object));
+      expect(schoolBot.kit.session(ID)).toMatchObject({ state: BotState.AWAITING_KIND, afterProfile: 'compose' });
     });
 
-    it('goes straight to the recipients when name and class are known', async () => {
-      usersService.getOrCreateStudent.mockResolvedValue(student({ fullName: 'Aziza Karimova', className: '7-B' }));
+    it('goes straight to the recipients for a student who gave name and class before kinds existed', async () => {
+      remember({ fullName: 'Aziza Karimova', className: '7-B' });
       const ctx = fakeCtx(ID);
       await flow().sendRecipients(ctx);
       expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('1/3'), expect.any(Object));
     });
 
-    it('saves name, then a normalised class, then continues to the recipients', async () => {
-      usersService.getOrCreateStudent.mockResolvedValue(student());
-      usersService.updateStudentProfile.mockImplementation(async (_id, data) => student({ fullName: 'Ali <Vali>', ...data }));
-      schoolBot.kit.patch(ID, { state: BotState.AWAITING_NAME, afterProfile: 'compose' });
+    it('student: kind, name (escaped), normalised class, then the recipients', async () => {
+      remember();
+      await flow().sendRecipients(fakeCtx(ID));
+      await tapKind(PersonKind.STUDENT);
+      expect(schoolBot.kit.session(ID).state).toBe(BotState.AWAITING_NAME);
 
-      const ctx = fakeCtx(ID);
-      await flow().saveProfileAnswer(ctx, schoolBot.kit.session(ID), '  Ali   <Vali> ');
+      const ctx = await answer('  Ali   <Vali> ');
       expect(usersService.updateStudentProfile).toHaveBeenCalledWith(String(ID), { fullName: 'Ali <Vali>' });
       expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('Ali &lt;Vali&gt;'), expect.any(Object));
-      expect(schoolBot.kit.session(ID).state).toBe(BotState.AWAITING_CLASS);
+      expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('2/2 · Sinfingiz'), expect.any(Object));
 
-      usersService.getOrCreateStudent.mockResolvedValue(student({ fullName: 'Ali <Vali>', className: '7-B' }));
-      const ctx2 = fakeCtx(ID);
-      await flow().saveProfileAnswer(ctx2, schoolBot.kit.session(ID), '7b');
+      const ctx2 = await answer('7b');
       expect(usersService.updateStudentProfile).toHaveBeenLastCalledWith(String(ID), { className: '7-B' });
       expect(ctx2.reply).toHaveBeenCalledWith(expect.stringContaining('1/3'), expect.any(Object));
     });
 
+    it('parent: own name, child name, child class, then the recipients', async () => {
+      remember();
+      await flow().sendRecipients(fakeCtx(ID));
+      await tapKind(PersonKind.PARENT);
+      expect(usersService.updateStudentProfile).toHaveBeenCalledWith(String(ID), { kind: PersonKind.PARENT });
+
+      const ctx = await answer('Dilnoza Karimova');
+      expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('2/3 · Farzandingiz'), expect.any(Object));
+      const ctx2 = await answer('Aziza Karimova');
+      expect(usersService.updateStudentProfile).toHaveBeenLastCalledWith(String(ID), { childName: 'Aziza Karimova' });
+      expect(ctx2.reply).toHaveBeenCalledWith(expect.stringContaining('3/3 · Farzandingizning sinfi'), expect.any(Object));
+      const ctx3 = await answer('9 a');
+      expect(usersService.updateStudentProfile).toHaveBeenLastCalledWith(String(ID), { className: '9-A' });
+      expect(ctx3.reply).toHaveBeenCalledWith(expect.stringContaining('1/3'), expect.any(Object));
+    });
+
+    it('teacher: only the name, and any class or child is dropped', async () => {
+      remember();
+      await flow().sendRecipients(fakeCtx(ID));
+      await tapKind(PersonKind.TEACHER);
+      expect(usersService.updateStudentProfile).toHaveBeenCalledWith(String(ID), {
+        kind: PersonKind.TEACHER, childName: null, className: null,
+      });
+      const ctx = await answer('Nodira Usmonova');
+      expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('1/3'), expect.any(Object));
+    });
+
     it('asks again when the class is not a class', async () => {
+      remember({ kind: PersonKind.STUDENT, fullName: 'Aziza Karimova' });
       schoolBot.kit.patch(ID, { state: BotState.AWAITING_CLASS, afterProfile: 'compose' });
-      const ctx = fakeCtx(ID);
-      await flow().saveProfileAnswer(ctx, schoolBot.kit.session(ID), 'bilmayman');
+      const ctx = await answer('bilmayman');
       expect(usersService.updateStudentProfile).not.toHaveBeenCalled();
       expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('7-B'), expect.any(Object));
       expect(schoolBot.kit.session(ID).state).toBe(BotState.AWAITING_CLASS);
     });
 
-    it('returns to the reply the student started after the questions', async () => {
-      usersService.getOrCreateStudent.mockResolvedValue(student({ fullName: 'Aziza Karimova' }));
+    it('editing starts from "Siz kimsiz?" and re-asks every question', async () => {
+      remember({ kind: PersonKind.STUDENT, fullName: 'Aziza Karimova', className: '7-B' });
+      await flow().editProfile(fakeCtx(ID));
+      expect(schoolBot.kit.session(ID).state).toBe(BotState.AWAITING_KIND);
+      await tapKind(PersonKind.STUDENT);
+      expect(schoolBot.kit.session(ID).state).toBe(BotState.AWAITING_NAME);
+    });
+
+    it('returns to the reply the person started after the questions', async () => {
+      remember({ kind: PersonKind.STUDENT, fullName: 'Aziza Karimova' });
       conversationsService.findOne.mockResolvedValue({
         id: 'c1', caseId: '#C10001', studentId: 'stu', recipientRoleId: 'psychologist',
         category: ConversationCategory.PERSONAL, status: ConversationStatus.ANSWERED,
       } as any);
 
-      const ctx = fakeCtx(ID);
-      await flow().startFollowup(ctx, 'c1');
+      await flow().startFollowup(fakeCtx(ID), 'c1');
       expect(schoolBot.kit.session(ID)).toMatchObject({ state: BotState.AWAITING_CLASS, afterProfile: 'reply:c1' });
 
-      usersService.updateStudentProfile.mockResolvedValue(student({ fullName: 'Aziza Karimova', className: '9-A' }));
-      usersService.getOrCreateStudent.mockResolvedValue(student({ fullName: 'Aziza Karimova', className: '9-A' }));
-      await flow().saveProfileAnswer(fakeCtx(ID), schoolBot.kit.session(ID), '9 A');
+      await answer('9 A');
       expect(schoolBot.kit.session(ID)).toMatchObject({ state: BotState.AWAITING_FOLLOWUP_MESSAGE, activeConversationId: 'c1' });
     });
   });
 
   describe('staff flow', () => {
+    it('shows a parent with their child, and signs their messages "Ota-ona"', async () => {
+      const staffUser = { id: 'staff-1', telegramId: '777', role: UserRole.STAFF, isActive: true, staffRoleId: 'psychologist' };
+      conversationsService.findOne.mockResolvedValue({
+        id: 'c2', caseId: '#C20002', recipientRoleId: 'psychologist', category: ConversationCategory.ACADEMIC,
+        status: ConversationStatus.UNANSWERED,
+        student: { kind: PersonKind.PARENT, fullName: 'Dilnoza <K>', childName: 'Aziza Karimova', className: '7-B' },
+      } as any);
+      messagesService.getMessages.mockResolvedValue({
+        data: [{ senderType: SenderType.STUDENT, content: 'Salom', createdAt: new Date() }],
+        meta: { page: 1, totalPages: 1 },
+      } as any);
+      const ctx = fakeCtx(777, { staffUser });
+      await (schoolBot.staff as any).sendCase(ctx, 'c2');
+      const text = ctx.reply.mock.calls[0][0] as string;
+      expect(text).toContain('Dilnoza &lt;K&gt; · ota-ona (Aziza Karimova, 7-B)');
+      expect(text).toContain('Ota-ona</b> ·');
+    });
+
     it('saves the reply as the staff user and offers the next case', async () => {
       const staffUser = { id: 'staff-1', telegramId: '777', role: UserRole.STAFF, isActive: true };
       messagesService.addMessage.mockResolvedValue({

@@ -11,7 +11,7 @@ const onest = Onest({ subsets: ['latin', 'latin-ext', 'cyrillic'], display: 'swa
 
 export const metadata: Metadata = {
   title: { default: 'Maktab yordam xizmati', template: '%s · Maktab yordam xizmati' },
-  description: 'O‘quvchilar direktor, psixolog va maktab xodimlariga yozadigan Telegram bot va xodimlar paneli.',
+  description: 'O‘quvchilar, ota-onalar va o‘qituvchilar direktor, psixolog va maktab xodimlariga yozadigan Telegram bot va xodimlar paneli.',
   applicationName: 'Yordam xizmati',
   // Installed on iPhone: opens full-screen, with this name under the icon.
   appleWebApp: { capable: true, title: 'Yordam xizmati', statusBarStyle: 'default' },

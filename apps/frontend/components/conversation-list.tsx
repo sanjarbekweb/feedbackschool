@@ -6,18 +6,18 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ChevronRight, Search, SlidersHorizontal } from 'lucide-react';
 import { ConversationListItem, ConversationStatus, UserRole } from '@psychology/types';
 import { paginatedApiClient, useCurrentUser } from '@/lib/api';
-import { CATEGORY, STATUS, fmt, roleName, studentClass, studentName } from '@/lib/labels';
+import { CATEGORY, KIND_LABEL, STATUS, fmt, personBadge, personKind, roleName, studentName } from '@/lib/labels';
 import { cn } from '@/lib/utils';
 import { Card, EmptyState, Loading, Page, PageHeader, Pagination, WaitTime } from '@/components/ui';
 
 /**
- * One case row, two lines at every width: who (name, class) + when, then topic + how long they have waited.
- * No badges on phones: a yellow dot marks a student who is still waiting.
+ * One case row, two lines at every width: who (name; class, or "ota-ona" / "o‘qituvchi") + when, then topic + wait.
+ * No badges on phones: a yellow dot marks someone who is still waiting.
  */
 export function CaseRow({ c, showRole }: { c: ConversationListItem; showRole?: boolean }) {
   const waiting = c.status === ConversationStatus.UNANSWERED;
   const last = c.lastMessageAt || c.createdAt;
-  const cls = studentClass(c);
+  const kind = personKind(c);
   const named = Boolean(c.student?.fullName);
   return (
     <Link
@@ -28,12 +28,13 @@ export function CaseRow({ c, showRole }: { c: ConversationListItem; showRole?: b
         aria-hidden
         className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-accent-soft text-sm font-bold text-accent-fg"
       >
-        {cls ?? (named ? studentName(c).charAt(0).toUpperCase() : '—')}
+        {personBadge(c)}
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-baseline gap-2">
           <span className={cn('min-w-0 truncate text-base font-semibold', named ? 'text-fg' : 'text-muted')}>
             {studentName(c)}
+            {kind && kind !== 'STUDENT' && <span className="font-normal text-muted"> · {KIND_LABEL[kind].toLowerCase()}</span>}
             {showRole && c.recipientRoleId && <span className="font-normal text-muted"> → {roleName(c.recipientRoleId)}</span>}
           </span>
           <time dateTime={String(last)} className="ml-auto shrink-0 text-sm text-muted">{fmt.short(last)}</time>

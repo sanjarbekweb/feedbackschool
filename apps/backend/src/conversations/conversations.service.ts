@@ -188,10 +188,11 @@ export class ConversationsService {
     }
 
     if (filter.search) {
-      // Case number, student name or class. Few hundred students: a scan of users is fine.
+      // Case number, name, a parent's child or class. Few hundred people: a scan of users is fine.
       where.OR = [
         { caseId: { contains: filter.search, mode: 'insensitive' } },
         { student: { fullName: { contains: filter.search, mode: 'insensitive' } } },
+        { student: { childName: { contains: filter.search, mode: 'insensitive' } } },
         { student: { className: { contains: filter.search, mode: 'insensitive' } } },
       ];
     }
@@ -221,6 +222,8 @@ export class ConversationsService {
               studentIdentifier: true,
               fullName: true,
               className: true,
+              kind: true,
+              childName: true,
             },
           },
           _count: {
@@ -323,6 +326,8 @@ export class ConversationsService {
             studentIdentifier: true,
             fullName: true,
             className: true,
+            kind: true,
+            childName: true,
           },
         },
         _count: {

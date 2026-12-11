@@ -14,6 +14,13 @@ enum UserRole {
   ADMIN
 }
 
+/// Who is writing through the bot (role stays STUDENT for all of them; owner, 2026-12-11).
+enum PersonKind {
+  STUDENT
+  PARENT
+  TEACHER
+}
+
 enum ConversationStatus {
   UNANSWERED
   IN_PROGRESS
@@ -45,7 +52,9 @@ model User {
   credentialVersion Int            @default(1)
   studentIdentifier String?        // Internal student code e.g. "S-8492" (fallback label)
   fullName          String?        // Student's name, asked by the bot (owner decision 2026-12-10)
-  className         String?        // Student's class, normalised like "7-B"
+  className         String?        // Student's class (or a parent's child's class), normalised like "7-B"
+  kind              PersonKind?    // Student, parent or teacher; null until they choose in the bot
+  childName         String?        // Parents only: the child they write about
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 

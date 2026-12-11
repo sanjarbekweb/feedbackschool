@@ -6,7 +6,7 @@ import { conversationScope } from '../common/conversation-access';
 import { CreateStaffDto } from './staff.dto';
 import { VALID_ROLE_IDS } from '../auth/dto/role-login.dto';
 import { Injectable, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
-import { PaginatedResponse, StudentDirectoryItem, UserRole } from '@psychology/types';
+import { PaginatedResponse, PersonKind, StudentDirectoryItem, UserRole } from '@psychology/types';
 import { PrismaService } from '../database/prisma.service';
 import { InMemoryCacheService } from '../common/cache/in-memory-cache.service';
 
@@ -76,8 +76,11 @@ export class UsersService {
     return user;
   }
 
-  /** Saves the name and/or class a student typed in the bot; lists and cases show it on the next read. */
-  async updateStudentProfile(telegramId: string, data: { fullName?: string; className?: string }) {
+  /** Saves who is writing (student, parent, teacher) and what they typed; lists and cases show it on the next read. */
+  async updateStudentProfile(
+    telegramId: string,
+    data: { kind?: PersonKind; fullName?: string; childName?: string | null; className?: string | null },
+  ) {
     const user = await this.prisma.user.update({ where: { telegramId }, data });
     const now = Date.now();
     this.studentCache.set(telegramId, { user, expiresAt: now + 300_000 });
@@ -125,6 +128,8 @@ export class UsersService {
           studentIdentifier: true,
           fullName: true,
           className: true,
+          kind: true,
+          childName: true,
           createdAt: true,
           _count: {
             select: { conversations: { where: scope } },

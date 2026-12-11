@@ -76,9 +76,9 @@ export default function DashboardPage() {
           <p className="hidden text-base font-medium text-muted sm:block">{stats?.dutyRole ? `Bugungi navbatchi: ${stats.dutyRole}` : 'Bosh sahifa'}</p>
           <h1 className="text-[1.5rem] font-bold leading-tight text-fg sm:mt-1 sm:text-[2.25rem]">
             {waiting ? (
-              <><span className="marker">{waiting} nafar o‘quvchi</span> javobingizni kutmoqda</>
+              <><span className="marker">{waiting} ta murojaat</span> javobingizni kutmoqda</>
             ) : (
-              'Barcha o‘quvchilarga javob berilgan'
+              'Barcha murojaatlarga javob berilgan'
             )}
           </h1>
           <p className="mt-2 hidden text-lg text-muted sm:block">{waiting ? 'Eng uzoq kutayotganidan boshlang.' : 'Yangi xabar kelsa, shu yerda va Telegramda darhol ko‘rasiz.'}</p>
@@ -106,7 +106,7 @@ export default function DashboardPage() {
             {queueLoading ? (
               <Loading />
             ) : !queue?.data.length ? (
-              <EmptyState icon={PartyPopper} title="Kutayotgan o‘quvchi yo‘q" text="Barcha murojaatlarga javob berilgan. Rahmat!" />
+              <EmptyState icon={PartyPopper} title="Kutayotgan murojaat yo‘q" text="Barcha murojaatlarga javob berilgan. Rahmat!" />
             ) : (
               <div className="divide-y divide-line">{queue.data.map((c) => <CaseRow key={c.id} c={c} showRole={showRole} />)}</div>
             )}
@@ -156,7 +156,7 @@ export default function DashboardPage() {
               {[
                 ['O‘rtacha javob vaqti', avgLabel(stats?.averageResponseTimeMinutes)],
                 ['So‘nggi 24 soatda', `${stats?.recentActivityCount ?? 0} ta xabar`],
-                ['Murojaat qilgan o‘quvchilar', `${stats?.totalStudents ?? 0} nafar`],
+                ['Murojaat qilganlar', `${stats?.totalStudents ?? 0} nafar`],
               ].map(([label, value]) => (
                 <div key={label} className="flex items-baseline justify-between gap-3 border-t border-line pt-4">
                   <dt className="text-[0.9375rem] text-fg-2">{label}</dt>

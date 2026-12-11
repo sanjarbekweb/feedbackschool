@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 import { BookOpen, Brain, GraduationCap, MessageCircle, ShieldCheck, Users } from 'lucide-react';
-import { ConversationListItem } from '@psychology/types';
+import { ConversationListItem, PersonKind } from '@psychology/types';
 
 type Icon = ComponentType<{ className?: string }>;
 export type Tone = 'accent' | 'success' | 'warning' | 'danger' | 'neutral';
@@ -54,16 +54,46 @@ export const fmt = {
   date: (v: string | Date) => { const p = parts(v); return `${p.d}-${p.m}, ${p.y}`; },
 };
 
-type StudentLike = { fullName?: string | null; className?: string | null; studentIdentifier?: string | null } | null | undefined;
+type StudentLike = {
+  fullName?: string | null;
+  className?: string | null;
+  kind?: PersonKind | null;
+  childName?: string | null;
+  studentIdentifier?: string | null;
+} | null | undefined;
 
-/** The student's own name, asked by the bot. Older students who have not written since show a plain fallback. */
+/** Who writes through the bot. Everyone who gave a class before kinds existed was a student. */
+export const personKind = (c: { student?: StudentLike }): PersonKind | null =>
+  c.student?.kind ?? (c.student?.className ? PersonKind.STUDENT : null);
+export const KIND_LABEL: Record<PersonKind, string> = {
+  [PersonKind.STUDENT]: 'O‘quvchi',
+  [PersonKind.PARENT]: 'Ota-ona',
+  [PersonKind.TEACHER]: 'O‘qituvchi',
+};
+
+/** The person's own name, asked by the bot. People who have not written since names were asked show a plain fallback. */
 export const studentName = (c: { student?: StudentLike }) => c.student?.fullName || 'Ismi kiritilmagan';
-/** "7-B", or null when not known yet. */
-export const studentClass = (c: { student?: StudentLike }) => c.student?.className || null;
-/** "Aziza Karimova · 7-B" for one-line places (headers, sheets). */
+/** A student's class ("7-B"); null for parents and teachers, or when not known yet. */
+export const studentClass = (c: { student?: StudentLike }) =>
+  personKind(c) === PersonKind.STUDENT ? c.student?.className || null : null;
+/** What to show next to the name: "7-B" · "Ota-ona · Aziza Karimova, 7-B" · "O‘qituvchi" · null. */
+export const personDetail = (c: { student?: StudentLike }) => {
+  const kind = personKind(c);
+  if (kind === PersonKind.STUDENT) return studentClass(c);
+  if (kind === PersonKind.TEACHER) return KIND_LABEL.TEACHER;
+  if (kind === PersonKind.PARENT) {
+    const child = [c.student?.childName, c.student?.className].filter(Boolean).join(', ');
+    return child ? `${KIND_LABEL.PARENT} · ${child}` : KIND_LABEL.PARENT;
+  }
+  return null;
+};
+/** The round badge in lists: the class for students, the first letter of the name otherwise. */
+export const personBadge = (c: { student?: StudentLike }) =>
+  studentClass(c) ?? (c.student?.fullName ? c.student.fullName.charAt(0).toUpperCase() : '—');
+/** "Aziza Karimova · 7-B" / "Dilnoza Karimova · Ota-ona · Aziza Karimova, 7-B" for one-line places. */
 export const studentLine = (c: { student?: StudentLike }) => {
-  const cls = studentClass(c);
-  return cls ? `${studentName(c)} · ${cls}` : studentName(c);
+  const detail = personDetail(c);
+  return detail ? `${studentName(c)} · ${detail}` : studentName(c);
 };
 
 const dayKey = (v: string | Date) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(v));

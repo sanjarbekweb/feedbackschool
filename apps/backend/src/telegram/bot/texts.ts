@@ -3,7 +3,7 @@
  * Rules: plain Uzbek Latin, "Siz" form, one instruction per screen (placed last), role names instead of "xodim".
  * All dynamic user text passed into these helpers must already be HTML-escaped.
  */
-import { ConversationCategory, ConversationStatus } from '@psychology/types';
+import { ConversationCategory, ConversationStatus, PersonKind } from '@psychology/types';
 
 const ROLE_EMOJI: Record<string, string> = {
   principal: '🎓',
@@ -14,6 +14,12 @@ const ROLE_EMOJI: Record<string, string> = {
 };
 /** Display order of recipients in the "Kimga yozasiz?" list. */
 export const ROLE_ORDER = ['principal', 'psychologist', 'counselor', 'mmibdo', 'otibdo'];
+
+const KIND_EMOJI: Record<PersonKind, string> = {
+  [PersonKind.STUDENT]: '🧑‍🎓',
+  [PersonKind.PARENT]: '👨‍👩‍👧',
+  [PersonKind.TEACHER]: '👩‍🏫',
+};
 
 export const roleLabel = (roleId: string, name?: string) => `${ROLE_EMOJI[roleId] ?? '👤'} ${name ?? roleId}`;
 
@@ -92,7 +98,12 @@ export const BTN = {
   toMyMessages: '📬 Xabarlarimga',
   // Staff menu button (opens the web dashboard inside Telegram)
   panel: 'Panel',
-  editProfile: '✏️ Ism va sinfni o‘zgartirish',
+  editProfile: '✏️ Ma’lumotlarimni o‘zgartirish',
+  kind: {
+    [PersonKind.STUDENT]: '🧑‍🎓 O‘quvchiman',
+    [PersonKind.PARENT]: '👨‍👩‍👧 Ota-onaman',
+    [PersonKind.TEACHER]: '👩‍🏫 O‘qituvchiman',
+  } as Record<PersonKind, string>,
 };
 
 /** Reply-keyboard labels from earlier bot versions, still on some users' screens. */
@@ -111,8 +122,8 @@ export const S = {
   welcome:
     'Assalomu alaykum! 👋\n\n' +
     'Bu — maktabimizning <b>yordam boti</b>.\n' +
-    'Bu yerda direktor, psixolog va boshqa mas’ul xodimlarga yozishingiz mumkin.\n\n' +
-    '👤 Xodim ismingiz va sinfingizni ko‘radi, shunda sizga aniq yordam bera oladi.\n\n' +
+    'O‘quvchilar, ota-onalar va o‘qituvchilar bu yerda direktor, psixolog va boshqa mas’ul xodimlarga yozishi mumkin.\n\n' +
+    '👤 Xodim kim yozganini ko‘radi, shunda sizga aniq yordam bera oladi.\n\n' +
     'Yozish uchun <b>✍️ Yangi xabar</b> tugmasini bosing 👇',
 
   help: (me: string) =>
@@ -138,14 +149,24 @@ export const S = {
     `Kimga: <b>${to}</b>\nMavzu: <b>${topic}</b>\n\n` +
     'Bemalol yozing: xabaringizni faqat shu xodim o‘qiydi. Fikringizni bitta xabarda yozib yuboring.',
 
-  askName:
-    '<b>1/2 · Ismingiz</b>\n\n' +
+  askKind:
+    '<b>Siz kimsiz?</b>\n\n' +
     'Xodim kim yozganini bilishi kerak. Bu faqat bir marta so‘raladi.\n\n' +
-    'Ism va familiyangizni yozing, masalan: <i>Aziza Karimova</i>',
-  askClass: (name: string) =>
-    `<b>2/2 · Sinfingiz</b>\n\nRahmat, ${name}!\n\nSinfingizni yozing, masalan: <i>7-B</i>`,
+    'Tanlang 👇',
+  /** `step` is "1/2 · " or "" (teachers answer one question, so no counter). */
+  askName: (step: string, kind: PersonKind) =>
+    `<b>${step}Ismingiz</b>\n\n` +
+    `Ism va familiyangizni yozing, masalan: <i>${kind === PersonKind.STUDENT ? 'Aziza Karimova' : 'Dilnoza Karimova'}</i>`,
+  askChildName: (step: string, name: string) =>
+    `<b>${step}Farzandingiz</b>\n\nRahmat, ${name}!\n\n` +
+    'Qaysi farzandingiz haqida yozasiz? Ism va familiyasini yozing, masalan: <i>Aziza Karimova</i>',
+  askClass: (step: string, name: string) =>
+    `<b>${step}Sinfingiz</b>\n\nRahmat, ${name}!\n\nSinfingizni yozing, masalan: <i>7-B</i>`,
+  askChildClass: (step: string, child: string) =>
+    `<b>${step}Farzandingizning sinfi</b>\n\n${child} qaysi sinfda o‘qiydi? Masalan: <i>7-B</i>`,
   badName: 'Ism va familiyani to‘liq yozing, masalan: <i>Aziza Karimova</i>',
   badClass: 'Sinfni raqam va harf bilan yozing, masalan: <i>7-B</i> yoki <i>11-A</i>',
+  pickKind: 'Avval kim ekaningizni tanlang 👇',
   profileSaved: (me: string) => `✅ <b>Saqlandi.</b> Xodimlar sizni shunday ko‘radi: <b>${me}</b>`,
   noProfile: 'hali kiritilmagan',
 
@@ -190,7 +211,7 @@ export const T = {
     `Siz <b>${role}</b> sifatida kirdingiz.\n\n` +
     (hasPanel ? `🖥 To‘liq boshqaruv paneli — xabar yozish joyi yonidagi <b>${BTN.panel}</b> tugmasida.\n\n` : '') +
     (waiting
-      ? `⏳ <b>${waiting} ta</b> o‘quvchi javobingizni kutmoqda.\n\nKo‘rish uchun <b>${BTN.waiting}</b> tugmasini bosing 👇`
+      ? `⏳ <b>${waiting} ta</b> murojaat javobingizni kutmoqda.\n\nKo‘rish uchun <b>${BTN.waiting}</b> tugmasini bosing 👇`
       : '🎉 Hozir javob kutayotgan murojaat yo‘q.\n\nYangi xabar kelsa, darhol shu yerga yuboraman.'),
 
   listTitle: {
@@ -209,30 +230,35 @@ export const T = {
 
   caseHeader: (caseId: string, student: string, topic: string, status: { icon: string; text: string }) =>
     `📌 <b>Murojaat ${caseId}</b>\n` +
-    `🧑‍🎓 ${student}\n` +
+    `${student}\n` +
     `${topic}\n` +
     `${status.icon} ${status.text}\n`,
-  student: '🧑‍🎓 <b>O‘quvchi</b>',
-  /** "Aziza Karimova, 7-B" (already escaped), or a fallback for students who wrote before names were asked. */
-  studentLine: (name?: string | null, cls?: string | null) =>
-    name ? `<b>${name}</b>${cls ? `, ${cls}` : ''}` : 'O‘quvchi (ismi hali kiritilmagan)',
+  /** Who wrote, as the author of a message in the case view. */
+  author: {
+    [PersonKind.STUDENT]: '🧑‍🎓 <b>O‘quvchi</b>',
+    [PersonKind.PARENT]: '👨‍👩‍👧 <b>Ota-ona</b>',
+    [PersonKind.TEACHER]: '👩‍🏫 <b>O‘qituvchi</b>',
+  } as Record<PersonKind, string>,
+  /** Case header line: emoji + "Aziza Karimova, 7-B" (already escaped), or a fallback before the person said who they are. */
+  personLine: (kind: PersonKind | null, who: string | null) =>
+    `${kind ? KIND_EMOJI[kind] : '👤'} ${who ? `<b>${who}</b>` : 'Ismi hali kiritilmagan'}`,
   noMessages: '<i>Xabarlar yo‘q</i>',
 
   writeReply: (caseId: string, last?: string) =>
     `✍️ <b>${caseId}</b> ga javob yozing\n\n` +
-    (last ? `O‘quvchining oxirgi xabari:\n<blockquote>${last}</blockquote>\n\n` : '') +
-    'Javobingiz o‘quvchiga darhol yetkaziladi. Ismingiz emas, lavozimingiz ko‘rinadi.',
-  replySent: (caseId: string) => `✅ <b>Javob yuborildi.</b>\n${caseId} — o‘quvchi uni hozir ko‘radi.`,
+    (last ? `Oxirgi xabar:\n<blockquote>${last}</blockquote>\n\n` : '') +
+    'Javobingiz darhol yetkaziladi. Ismingiz emas, lavozimingiz ko‘rinadi.',
+  replySent: (caseId: string) => `✅ <b>Javob yuborildi.</b>\n${caseId} — yozgan kishi uni hozir ko‘radi.`,
   replyFailed: '⚠️ Javobingiz yuborilmadi. Internetni tekshirib, qayta yuboring.',
   caseClosed: '🔒 Bu murojaat yopilgan, javob yozib bo‘lmaydi.',
   statusSaved: { ANSWERED: '✅ Javob berildi deb belgilandi', CLOSED: '🔒 Murojaat yopildi' } as Record<string, string>,
   notFound: 'Murojaat topilmadi yoki u sizning lavozimingizga yuborilmagan.',
 
-  /** Push notification. Never contains the student's text (lock screens in staff rooms). */
+  /** Push notification. Never contains the sender's text or name (lock screens in staff rooms). */
   newCase: (caseId: string, topic: string) =>
-    `🔔 <b>Yangi murojaat</b>\n\n📌 ${caseId}\n${topic}\n\nO‘quvchi javobingizni kutmoqda.`,
+    `🔔 <b>Yangi murojaat</b>\n\n📌 ${caseId}\n${topic}\n\nJavobingiz kutilmoqda.`,
   followup: (caseId: string, topic: string) =>
-    `💬 <b>O‘quvchi yana yozdi</b>\n\n📌 ${caseId}\n${topic}`,
+    `💬 <b>Yana xabar keldi</b>\n\n📌 ${caseId}\n${topic}`,
 };
 
 // ─── Shared ───────────────────────────────────────────────────────────────────

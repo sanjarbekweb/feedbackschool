@@ -3,7 +3,8 @@
 ## System at a glance
 
 ```
- Student ─┐                                        ┌─► Dashboard (Next.js, Vercel)
+ Student ─┐
+ Parent  ─┤                                        ┌─► Dashboard (Next.js, Vercel)
  Teacher ─┼─► ONE Telegram bot ─► NestJS API ◄─────┤      TanStack Query + SSE
  Director ┘   (grammY, SchoolBot)   │   ▲          └── staff log in by role
                                     ▼   │
@@ -14,7 +15,7 @@
 - **One backend process** hosts the REST API, the SSE stream, the notification outbox worker and the bot.
 - **One bot.** Who you are decides what you see:
   - `users.role = STAFF | ADMIN` and `isActive` → **StaffFlow** (cases for your role, reply, mark answered, close).
-  - anyone else → **StudentFlow** (write to a role, see my conversations, reply).
+  - anyone else → **StudentFlow** (write to a role, see my conversations, reply). This covers students, parents and teachers who are not staff: all have `role = STUDENT`, and `users.kind` (`STUDENT | PARENT | TEACHER`) says who they are.
 - The bot and the dashboard never talk to each other; both call the same services.
 
 ## Backend layout (`apps/backend/src`)
@@ -34,8 +35,8 @@
 
 ## Key flows
 
-**Student name and class (asked once)**
-Before a new message or a reply, `StudentFlow.requireProfile` checks `users.fullName` / `users.className`. If either is missing the bot asks "1/2 · Ismingiz" and "2/2 · Sinfingiz" (states `AWAITING_NAME`, `AWAITING_CLASS`; `session.afterProfile` remembers whether to continue to the recipients or to the reply). Input is cleaned by `telegram/bot/student-profile.ts` (class normalised to `7-B`, grades 1–11). `UsersService.updateStudentProfile` saves it, refreshes the identity cache and invalidates the `conversations` cache tag. Help screen: "✏️ Ism va sinfni o‘zgartirish". Panel search matches case number, name and class.
+**Who is writing (asked once)**
+Before a new message or a reply, `StudentFlow.requireProfile` calls `missingStep(user)` (`telegram/bot/student-profile.ts`). No kind yet → "Siz kimsiz?" with three buttons (`AWAITING_KIND`, callback `student:kind:<KIND>`). Then each kind answers its own questions: student name + class, parent name + child name (`users.childName`) + child's class (`users.className`), teacher name only (states `AWAITING_NAME`, `AWAITING_CHILD_NAME`, `AWAITING_CLASS`; `session.afterProfile` remembers whether to continue to the recipients or to the reply). Someone with a class but no kind counts as a student (`kindOf`). Input is cleaned by the same file (class normalised to `7-B`, grades 1–11). `UsersService.updateStudentProfile` saves it, refreshes the identity cache and invalidates the `conversations` cache tag. Help screen: "✏️ Ma’lumotlarimni o‘zgartirish" (starts from the kind question). Staff see `describePerson`; the panel uses `personDetail` / `personBadge` in `lib/labels.ts`. Panel search matches case number, name, child's name and class.
 
 **Student writes (new conversation)**
 `Yangi xabar` → (name/class if missing) → choose role (1/3) → choose topic (2/3) → type message (3/3) → bot confirms instantly while the DB write runs in parallel → `createConversation` inserts conversation + message + one STAFF notification job per member of that role (admins if the role has nobody) in one transaction → outbox sends "🔔 Yangi murojaat" to each staff member's private chat.

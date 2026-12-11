@@ -1,19 +1,22 @@
 import { Composer, Context, InlineKeyboard, Keyboard } from 'grammy';
 import { Logger } from '@nestjs/common';
-import { ConversationCategory, ConversationStatus, SenderType, UserRole } from '@psychology/types';
+import { ConversationCategory, ConversationStatus, PersonKind, SenderType, UserRole } from '@psychology/types';
 import { ConversationsService } from '../../conversations/conversations.service';
 import { MessagesService } from '../../messages/messages.service';
 import { UsersService } from '../../users/users.service';
 import { BotSession, BotState } from '../types/session';
 import { BotKit, escapeHtml } from './kit';
 import { BTN, CATEGORY, COMMON, LEGACY_BTN, ROLE_ORDER, S, category, roleLabel, studentStatus, when } from './texts';
-import { parseClassName, parseFullName } from './student-profile';
+import {
+  PersonProfile, ProfileStep, describePerson, kindOf, missingStep, parseClassName, parseFullName, profileSteps, stepAfter,
+} from './student-profile';
 
 const mainMenu = () =>
   new Keyboard().text(BTN.write).row().text(BTN.myMessages).text(BTN.help).resized().persistent();
 const cancelOnly = () => new InlineKeyboard().text(BTN.cancel, 'student:cancel');
+const PROFILE_STATES = new Set([BotState.AWAITING_NAME, BotState.AWAITING_CHILD_NAME, BotState.AWAITING_CLASS]);
 
-/** Everything a student (or any not-yet-registered person) can do in the bot. */
+/** Everything a student, parent or teacher (anyone who is not staff) can do in the bot. */
 export class StudentFlow {
   private readonly logger = new Logger(StudentFlow.name);
 
@@ -42,6 +45,7 @@ export class StudentFlow {
     const button = (t: string | RegExp, h: Parameters<BotKit['button']>[2]) => kit.button(c, t, h);
     button('student:noop', async () => {});
     button('student:profile', (ctx) => this.editProfile(ctx));
+    button(/^student:kind:(STUDENT|PARENT|TEACHER)$/, (ctx, m) => this.chooseKind(ctx, m[1] as PersonKind));
     c.callbackQuery(['student:home', 'student:cancel'], home);
     button('student:action:compose', (ctx) => this.sendRecipients(ctx));
     button('student:list', (ctx) => this.sendList(ctx, 1));
@@ -58,7 +62,11 @@ export class StudentFlow {
 
     c.on('message', async (ctx) => {
       const session = kit.session(ctx.from.id);
-      if (session.state === BotState.AWAITING_NAME || session.state === BotState.AWAITING_CLASS) {
+      if (session.state === BotState.AWAITING_KIND) {
+        await this.askKind(ctx, S.pickKind);
+        return;
+      }
+      if (PROFILE_STATES.has(session.state)) {
         const answer = await BotKit.readText(ctx, COMMON);
         if (answer) await this.saveProfileAnswer(ctx, session, answer);
         return;
@@ -111,50 +119,93 @@ export class StudentFlow {
     await this.kit.render(ctx, S.help(this.me(user)), kb, { forceNew: true });
   }
 
-  // ─── Name and class (staff see who wrote; owner decision 2026-12-10) ────────
+  // ─── Who is writing (staff see it; owner decisions 2026-12-10 and 2026-12-11) ─
 
-  /** "Aziza Karimova, 7-B", escaped for HTML. */
-  private me(user: { fullName?: string | null; className?: string | null }) {
-    if (!user.fullName) return S.noProfile;
-    return escapeHtml(user.className ? `${user.fullName}, ${user.className}` : user.fullName);
+  /** "Aziza Karimova, 7-B" / "Dilnoza Karimova · ota-ona (…)" / "Nodira Usmonova · o‘qituvchi", escaped. */
+  private me(user: PersonProfile) {
+    const who = describePerson(user);
+    return who ? escapeHtml(who) : S.noProfile;
   }
 
-  /** True when name and class are known; otherwise asks for what is missing and remembers what to do next. */
+  /** True when staff know who this is; otherwise asks the first missing question and remembers what to do next. */
   private async requireProfile(ctx: Context, after: NonNullable<BotSession['afterProfile']>) {
     const user = await this.student(ctx);
-    if (user.fullName && user.className) return true;
-    const state = user.fullName ? BotState.AWAITING_CLASS : BotState.AWAITING_NAME;
-    this.kit.patch(ctx.from!.id, { state, afterProfile: after });
-    await this.kit.render(ctx, user.fullName ? S.askClass(escapeHtml(user.fullName)) : S.askName, cancelOnly());
+    const step = missingStep(user);
+    if (!step) return true;
+    this.kit.patch(ctx.from!.id, { afterProfile: after });
+    const kind = kindOf(user);
+    if (step === 'KIND' || !kind) await this.askKind(ctx);
+    else await this.ask(ctx, kind, step, user);
     return false;
   }
 
+  /** "✏️ Ma’lumotlarimni o‘zgartirish": start again from "Siz kimsiz?". */
   private async editProfile(ctx: Context) {
     this.kit.reset(ctx.from!.id);
-    this.kit.patch(ctx.from!.id, { state: BotState.AWAITING_NAME });
-    await this.kit.render(ctx, S.askName, cancelOnly());
+    await this.askKind(ctx);
+  }
+
+  private async askKind(ctx: Context, text: string = S.askKind) {
+    this.kit.patch(ctx.from!.id, { state: BotState.AWAITING_KIND });
+    const kb = new InlineKeyboard();
+    for (const kind of Object.values(PersonKind)) kb.text(BTN.kind[kind], `student:kind:${kind}`).row();
+    await this.kit.render(ctx, text, kb.text(BTN.cancel, 'student:cancel'));
+  }
+
+  private async chooseKind(ctx: Context, kind: PersonKind) {
+    const session = this.kit.session(ctx.from!.id);
+    if (session.state !== BotState.AWAITING_KIND) return;
+    const editing = !session.afterProfile;
+    // Answers that do not belong to the new kind are dropped; the rest are re-asked when editing.
+    const user = await this.usersService.updateStudentProfile(String(ctx.from!.id), {
+      kind,
+      ...(kind !== PersonKind.PARENT && { childName: null }),
+      ...(kind === PersonKind.TEACHER && { className: null }),
+    });
+    const step = editing ? profileSteps(kind)[0] : missingStep(user);
+    if (!step || step === 'KIND') return this.finishProfile(ctx, session, user);
+    await this.ask(ctx, kind, step, user);
+  }
+
+  private static readonly STATE: Record<ProfileStep, BotState> = {
+    NAME: BotState.AWAITING_NAME,
+    CHILD_NAME: BotState.AWAITING_CHILD_NAME,
+    CLASS: BotState.AWAITING_CLASS,
+  };
+
+  private async ask(ctx: Context, kind: PersonKind, step: ProfileStep, user: PersonProfile) {
+    this.kit.patch(ctx.from!.id, { state: StudentFlow.STATE[step] });
+    const steps = profileSteps(kind);
+    const n = steps.length > 1 ? `${steps.indexOf(step) + 1}/${steps.length} · ` : '';
+    const name = escapeHtml(user.fullName ?? '');
+    const text =
+      step === 'NAME' ? S.askName(n, kind)
+      : step === 'CHILD_NAME' ? S.askChildName(n, name)
+      : kind === PersonKind.PARENT ? S.askChildClass(n, escapeHtml(user.childName ?? ''))
+      : S.askClass(n, name);
+    await this.kit.render(ctx, text, cancelOnly());
   }
 
   private async saveProfileAnswer(ctx: Context, session: BotSession, answer: string) {
-    const telegramId = String(ctx.from!.id);
-    if (session.state === BotState.AWAITING_NAME) {
-      const fullName = parseFullName(answer);
-      if (!fullName) {
-        await this.kit.render(ctx, S.badName, cancelOnly());
-        return;
-      }
-      await this.usersService.updateStudentProfile(telegramId, { fullName });
-      this.kit.patch(ctx.from!.id, { state: BotState.AWAITING_CLASS });
-      await this.kit.render(ctx, S.askClass(escapeHtml(fullName)), cancelOnly());
-      return;
-    }
+    const step = (Object.keys(StudentFlow.STATE) as ProfileStep[]).find((k) => StudentFlow.STATE[k] === session.state);
+    const current = await this.student(ctx);
+    const kind = kindOf(current);
+    if (!step || !kind) return this.askKind(ctx);
 
-    const className = parseClassName(answer);
-    if (!className) {
-      await this.kit.render(ctx, S.badClass, cancelOnly());
+    const value = step === 'CLASS' ? parseClassName(answer) : parseFullName(answer);
+    if (!value) {
+      await this.kit.render(ctx, step === 'CLASS' ? S.badClass : S.badName, cancelOnly());
       return;
     }
-    const user = await this.usersService.updateStudentProfile(telegramId, { className });
+    const field = step === 'NAME' ? 'fullName' : step === 'CHILD_NAME' ? 'childName' : 'className';
+    const user = await this.usersService.updateStudentProfile(String(ctx.from!.id), { [field]: value });
+    const next = stepAfter(kind, step);
+    if (next) return this.ask(ctx, kind, next, user);
+    await this.finishProfile(ctx, session, user);
+  }
+
+  /** All questions answered: carry on with what the person was doing, or confirm the change. */
+  private async finishProfile(ctx: Context, session: BotSession, user: PersonProfile) {
     const after = session.afterProfile;
     this.kit.reset(ctx.from!.id);
     if (after === 'compose') return this.sendRecipients(ctx);

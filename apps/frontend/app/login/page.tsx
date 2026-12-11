@@ -9,7 +9,7 @@ import { useTheme } from '@/components/theme-provider';
 import { Alert } from '@/components/ui';
 
 const POINTS = [
-  { icon: ShieldCheck, title: 'Ochiq', text: 'Har bir murojaatda o‘quvchining ismi va sinfi ko‘rinadi.' },
+  { icon: ShieldCheck, title: 'Ochiq', text: 'Har bir murojaatda kim yozgani ko‘rinadi: o‘quvchi, ota-ona yoki o‘qituvchi.' },
   { icon: Lock, title: 'Alohida', text: 'Har bir lavozim faqat o‘ziga yozilgan murojaatlarni ko‘radi.' },
   { icon: Zap, title: 'Tezkor', text: 'Yangi xabarlar Telegramdagi o‘sha botda va shu panelda darhol paydo bo‘ladi.' },
 ];
@@ -43,7 +43,7 @@ export default function LoginPage() {
           <span className="text-xl font-bold">Maktab yordam xizmati</span>
         </div>
         <div className="relative space-y-8">
-          <h2 className="max-w-lg text-[2.75rem] font-bold leading-[1.1] tracking-tight">O‘quvchilar ovozini eshitadigan joy</h2>
+          <h2 className="max-w-lg text-[2.75rem] font-bold leading-[1.1] tracking-tight">Maktab ovozini eshitadigan joy</h2>
           <ul className="space-y-5">
             {POINTS.map(({ icon: Icon, title, text }) => (
               <li key={title} className="flex gap-4">
@@ -56,7 +56,7 @@ export default function LoginPage() {
             ))}
           </ul>
         </div>
-        <p className="relative text-sm text-on-accent/70">Javoblaringiz o‘quvchiga to‘liq matni bilan darhol yetkaziladi.</p>
+        <p className="relative text-sm text-on-accent/70">Javoblaringiz yozgan kishiga to‘liq matni bilan darhol yetkaziladi.</p>
       </section>
 
       {/* Role picker */}

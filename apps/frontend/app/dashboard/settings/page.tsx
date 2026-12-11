@@ -143,7 +143,7 @@ export default function SettingsPage() {
                 <label className="sm:col-span-2">
                   <span className="label">Telegram ID</span>
                   <input className="field" placeholder="123456789" inputMode="numeric" {...form.register('telegramId')} />
-                  <span className="mt-2 block text-sm text-muted">Xodim o‘quvchilar bilan bir xil botni ochib, <b className="text-fg-2">/id</b> yozadi va raqamini sizga yuboradi. Qo‘shilgach, /start bosganda bot unga xodim menyusini ko‘rsatadi.</span>
+                  <span className="mt-2 block text-sm text-muted">Xodim hamma yozadigan o‘sha botni ochib, <b className="text-fg-2">/id</b> yozadi va raqamini sizga yuboradi. Qo‘shilgach, /start bosganda bot unga xodim menyusini ko‘rsatadi.</span>
                 </label>
                 <label>
                   <span className="label">Pochta <span className="font-normal text-muted">(ixtiyoriy)</span></span>

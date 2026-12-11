@@ -11,12 +11,12 @@ const BOT_URL = BOT ? `https://t.me/${BOT}` : null;
 
 const STEPS = [
   { title: 'Kimga yozishni tanlang', text: 'Direktor, psixolog, maslahatchi yoki direktor o‘rinbosarlari. Xabaringizni faqat siz tanlagan xodim o‘qiydi.' },
-  { title: 'Mavzuni tanlab, yozing', text: 'O‘qish, do‘stlar, shaxsiy masala yoki shoshilinch yordam. O‘z so‘zlaringiz bilan, bemalol yozing.' },
+  { title: 'Mavzuni tanlab, yozing', text: 'O‘qish, munosabatlar, shaxsiy masala yoki shoshilinch yordam. O‘z so‘zlaringiz bilan, bemalol yozing.' },
   { title: 'Javobni shu yerda o‘qing', text: 'Javob kelishi bilan bot uni sizga to‘liq yuboradi. Hech narsani qidirish shart emas.' },
 ];
 
 const PROMISES = [
-  { icon: UserRound, title: 'Xodim kim yozganini biladi', text: 'Bot birinchi marta ismingiz va sinfingizni so‘raydi. Shunda xodim sizni taniydi va aniq yordam bera oladi.' },
+  { icon: UserRound, title: 'Xodim kim yozganini biladi', text: 'Bot birinchi marta kimligingizni so‘raydi: o‘quvchi bo‘lsangiz ism va sinf, ota-ona bo‘lsangiz farzandingizni ham. Shunda xodim aniq yordam bera oladi.' },
   { icon: Lock, title: 'Faqat siz tanlagan odam o‘qiydi', text: 'Psixologga yozganingizni direktor ko‘rmaydi. Har bir xodim faqat o‘ziga yozilgan xabarlarni ko‘radi.' },
   { icon: ShieldCheck, title: 'Hech qayerda e’lon qilinmaydi', text: 'Xabarlar guruhlarga yuborilmaydi va tizim jurnallariga yozilmaydi.' },
 ];
@@ -46,7 +46,7 @@ export default function HomePage() {
               Aytish qiyin bo‘lsa, yozing.
             </h1>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-fg-2 sm:text-xl">
-              Direktor, psixolog va maktab xodimlariga Telegram orqali xabar yozing. Javob o‘sha chatning o‘ziga keladi.
+              O‘quvchi, ota-ona yoki o‘qituvchi bo‘lsangiz ham, direktor, psixolog va maktab xodimlariga Telegram orqali yozing. Javob o‘sha chatning o‘ziga keladi.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               {BOT_URL ? (

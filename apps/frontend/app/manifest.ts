@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: '/dashboard',
     name: 'Maktab yordam xizmati',
     short_name: 'Yordam xizmati',
-    description: 'O‘quvchilar murojaatlariga javob beradigan xodimlar paneli.',
+    description: 'O‘quvchilar, ota-onalar va o‘qituvchilar murojaatlariga javob beradigan xodimlar paneli.',
     lang: 'uz',
     dir: 'ltr',
     start_url: '/dashboard',

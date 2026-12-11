@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, CheckCircle2, Loader2, Lock, MessageSquareQuote, MoreVertical, RotateCcw, Send, ShieldAlert } from 'lucide-react';
 import { ConversationDetail, ConversationMessage, ConversationStatus, SenderType } from '@psychology/types';
 import { ApiError, apiClient, paginatedApiClient } from '@/lib/api';
-import { CATEGORY, STATUS, dayLabel, fmt, roleName, sameDay, studentClass, studentName } from '@/lib/labels';
+import { CATEGORY, STATUS, dayLabel, fmt, personDetail, roleName, sameDay, studentLine, studentName } from '@/lib/labels';
 import { cn } from '@/lib/utils';
 import { haptic } from '@/lib/pwa';
 import { Alert, Button, Card, CaseId, CategoryBadge, EmptyState, Loading, StatusBadge } from '@/components/ui';
@@ -104,7 +104,7 @@ export default function ConversationPage() {
 
   const closed = conv.status === ConversationStatus.CLOSED;
   const name = studentName(conv);
-  const cls = studentClass(conv);
+  const cls = personDetail(conv);
   const role = roleName(conv.recipientRoleId);
   const text = draft.trim();
   const submit = () => text && text.length <= MAX && !send.isPending && send.mutate(text);
@@ -316,7 +316,7 @@ export default function ConversationPage() {
             {[
               ['Holat', <StatusBadge key="s" status={conv.status} />],
               ['Mavzu', <CategoryBadge key="c" category={conv.category} />],
-              ['O‘quvchi', name],
+              ['Kim yozgan', studentLine(conv)],
               ['Yaratilgan', fmt.dateTime(conv.createdAt)],
               ['Oxirgi faollik', fmt.dateTime(conv.lastMessageAt || conv.updatedAt)],
               ['Xabarlar', conv._count?.messages ?? messages?.meta.total ?? 0],
@@ -331,7 +331,7 @@ export default function ConversationPage() {
         </Card>
         <Card className="p-6 text-[0.9375rem] text-muted">
           <ShieldAlert className="mb-2 h-6 w-6 text-accent" />
-          Javobingiz o‘quvchiga Telegram botda darhol, to‘liq matni bilan yetkaziladi. U sizni ismingiz bilan emas, «{role}» deb ko‘radi.
+          Javobingiz yozgan kishiga Telegram botda darhol, to‘liq matni bilan yetkaziladi. U sizni ismingiz bilan emas, «{role}» deb ko‘radi.
         </Card>
       </aside>
     </div>

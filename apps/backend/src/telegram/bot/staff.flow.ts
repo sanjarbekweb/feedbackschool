@@ -1,12 +1,13 @@
 import { Composer, Context, InlineKeyboard, Keyboard } from 'grammy';
 import { Logger } from '@nestjs/common';
-import { ConversationStatus, CurrentUser, SenderType, UserRole } from '@psychology/types';
+import { ConversationStatus, CurrentUser, PersonKind, SenderType, UserRole } from '@psychology/types';
 import { ConversationsService } from '../../conversations/conversations.service';
 import { MessagesService } from '../../messages/messages.service';
 import { UsersService } from '../../users/users.service';
 import { BotSession, BotState } from '../types/session';
 import { BotKit, escapeHtml } from './kit';
 import { PanelButton } from './panel-button';
+import { describePerson, kindOf } from './student-profile';
 import { BTN, COMMON, LEGACY_BTN, T, ago, category, preview, roleLabel, staffStatus, when } from './texts';
 
 export type StaffContext = Context & { staffUser?: CurrentUser };
@@ -139,12 +140,15 @@ export class StaffFlow {
     const conv = await this.kit.orNotFound(ctx, T.notFound, () => this.conversationsService.findOne(conversationId, user));
     if (!conv) return;
     const [history, role] = await Promise.all([this.messagesService.getMessages(conv.id, page, 6), this.roleName(user)]);
-    const student = T.studentLine(conv.student?.fullName && escapeHtml(conv.student.fullName), conv.student?.className && escapeHtml(conv.student.className));
+    const person = conv.student ?? {};
+    const kind = kindOf(person);
+    const who = describePerson(person);
+    const author = T.author[kind ?? PersonKind.STUDENT];
 
-    let text = T.caseHeader(conv.caseId, student, category(conv.category), staffStatus(conv.status));
+    let text = T.caseHeader(conv.caseId, T.personLine(kind, who && escapeHtml(who)), category(conv.category), staffStatus(conv.status));
     for (const msg of history.data) {
-      const who = msg.senderType === SenderType.STUDENT ? T.student : `<b>${role}</b>`;
-      text += `\n${who} · <i>${when(msg.createdAt)}</i>\n${escapeHtml(msg.content)}\n`;
+      const by = msg.senderType === SenderType.STUDENT ? author : `<b>${role}</b>`;
+      text += `\n${by} · <i>${when(msg.createdAt)}</i>\n${escapeHtml(msg.content)}\n`;
     }
     if (!history.data.length) text += `\n${T.noMessages}\n`;
 

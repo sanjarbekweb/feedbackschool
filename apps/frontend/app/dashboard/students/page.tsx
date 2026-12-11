@@ -5,7 +5,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Users } from 'lucide-react';
 import { StudentDirectoryItem } from '@psychology/types';
 import { paginatedApiClient } from '@/lib/api';
-import { fmt, studentClass, studentName } from '@/lib/labels';
+import { fmt, personBadge, personDetail, studentClass, studentName } from '@/lib/labels';
 import { Card, EmptyState, Loading, Page, PageHeader, Pagination } from '@/components/ui';
 
 export default function StudentsPage() {
@@ -19,28 +19,29 @@ export default function StudentsPage() {
   return (
     <Page>
       <PageHeader
-        title="O‘quvchilar"
-        description={`Sizga murojaat qilgan o‘quvchilar${data ? ` — ${data.meta.total} nafar` : ''}`}
+        title="Yozganlar"
+        description={`Sizga yozgan o‘quvchilar, ota-onalar va o‘qituvchilar${data ? ` — ${data.meta.total} nafar` : ''}`}
       />
 
       <Card className="flat-list overflow-hidden">
         {isLoading ? (
-          <Loading label="O‘quvchilar yuklanmoqda…" />
+          <Loading label="Yuklanmoqda…" />
         ) : !data?.data.length ? (
-          <EmptyState icon={Users} title="Hali o‘quvchi yo‘q" text="O‘quvchi sizga murojaat yuborgach, shu yerda ko‘rinadi." />
+          <EmptyState icon={Users} title="Hali hech kim yozmagan" text="Kimdir sizga yozgach, shu yerda ko‘rinadi." />
         ) : (
           <ul className="grid gap-px bg-line sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {data.data.map((s) => {
-              const cls = studentClass({ student: s });
+              // Students already show their class in the circle; parents and teachers say who they are here.
+              const detail = studentClass({ student: s }) ? null : personDetail({ student: s });
               return (
                 <li key={s.id} className="flex items-center gap-4 bg-surface px-4 py-4 sm:p-6">
                   <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-accent-soft text-[0.9375rem] font-bold text-accent-fg">
-                    {cls ?? '—'}
+                    {personBadge({ student: s })}
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-base font-semibold">{studentName({ student: s })}</p>
                     <p className="mt-0.5 truncate text-[0.9375rem] text-muted">
-                      {s._count?.conversations ?? 0} ta murojaat · {fmt.date(s.createdAt)}
+                      {detail && <>{detail} · </>}{s._count?.conversations ?? 0} ta murojaat · {fmt.date(s.createdAt)}
                     </p>
                   </div>
                 </li>
@@ -48,7 +49,7 @@ export default function StudentsPage() {
             })}
           </ul>
         )}
-        {data && <Pagination meta={data.meta} onPage={setPage} noun="nafar o‘quvchi" />}
+        {data && <Pagination meta={data.meta} onPage={setPage} noun="nafar" />}
       </Card>
     </Page>
   );

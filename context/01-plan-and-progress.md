@@ -9,7 +9,7 @@ Legend: ✅ done · 🔄 in progress · ⏳ next · ⛔ blocked (waiting on owne
 
 ## Goal
 
-A school support system where **students write privately to the school's staff (Direktor, Psixolog, Maslahatchi, MMIBDO‘, O‘TIBDO‘) through one Telegram bot**, staff answer from the same bot or from the web dashboard, and the student sees the answer immediately and understands it without effort.
+A school support system where **students, parents and teachers write privately to the school's staff (Direktor, Psixolog, Maslahatchi, MMIBDO‘, O‘TIBDO‘) through one Telegram bot**, staff answer from the same bot or from the web dashboard, and the student sees the answer immediately and understands it without effort.
 
 Success means:
 1. One bot. A student, a teacher and the principal all open the same bot; it shows each person the right menu.
@@ -50,6 +50,14 @@ Success means:
 
 ## Change log (newest first)
 
+### 2026-12-11 · Parents and teachers write through the bot too
+- Owner: "teachers and parents can also message through the bot. Don't assume all users are students." Agreed design: the bot asks "Siz kimsiz?" (O‘quvchiman / Ota-onaman / O‘qituvchiman) once. Student: name + class. Parent: own name + child's name + child's class. Teacher: name only. Owner: "good strategy, do it."
+- **DB**: migration `20261211000000_sender_kind` (additive): enum `PersonKind`, `users.kind`, `users.childName`; backfills `kind = STUDENT` for everyone who already gave name and class. Everyone who is not staff stays `role = STUDENT` (access rules unchanged). Not applied to production yet: it runs on the next deploy.
+- **Bot**: new state `AWAITING_KIND` (buttons) and `AWAITING_CHILD_NAME`; step counters per kind ("1/2 · Ismingiz", "2/3 · Farzandingiz", teachers no counter). "✏️ Ma’lumotlarimni o‘zgartirish" starts again from "Siz kimsiz?". Switching kind drops answers that no longer apply (teacher: class and child; student/teacher: child). Logic in `telegram/bot/student-profile.ts` (`missingStep`, `stepAfter`, `describePerson`). Staff case view: "👨‍👩‍👧 Dilnoza Karimova · ota-ona (Aziza Karimova, 7-B)", messages signed "Ota-ona" / "O‘qituvchi". Staff texts no longer say "o‘quvchi" where it could be anyone; notifications still carry no name (rule 5).
+- **Panel**: "O‘quvchilar" tab → "Yozganlar"; list rows add "· ota-ona" / "· o‘qituvchi"; the circle shows a student's class, otherwise the first letter; chat header shows "Ota-ona · child, class"; search also matches the child's name. Home, login, landing, manifest copy mention parents and teachers.
+- **Verified**: types build, backend tsc + lint, Jest 87/87 (new: kind question for new people, old students skip it, student/parent/teacher sequences, edit restarts, staff view of a parent, `describePerson`); frontend tsc + lint + build (`/dashboard/students` 119 kB first load). Browser on a fake API at 375 px: lists, parent chat header, Yozganlar page, no horizontal overflow. **Not verified**: real Telegram, the migration on the production DB.
+- **Not done**: a teacher who is also set up as staff always gets the staff menu, so cannot write to another role through the bot. Poster in `docs/poster/` still speaks to students only.
+
 ### 2026-12-10 · Open bot (name + class), text size control, minimal phone panel
 - Owner: "improve the design, mobile UI/UX is not good, be minimalistic; add adjusting features on chat because my mom can't see small texts; make it not anonymous, I want the bot to be open." Chose **name + class asked by the bot** over the Telegram name. Design: `docs/superpowers/specs/2026-12-10-open-identity-text-size-minimal-mobile-design.md`, plan: `docs/superpowers/plans/2026-12-10-open-identity-text-size-minimal-mobile.md`.
 - **Rule 2 changed** (students are named to staff). Staff notifications still carry no name (rule 5, Claude's call: lock screens in the staff room).
@@ -60,7 +68,7 @@ Success means:
 - **Minimal phone UI**: 4 tabs, edge-to-edge lists without badges, quieter top bar and home, filters behind one button, simpler chat header, phrases behind a button. Fixed in passing: the reply box showed a stray scrollbar (its auto-size effect ran before the box existed).
 - **Verified**: backend tsc + lint, Jest 80/80 (new: name/class parsing 19 cases, gate before new message and before reply, escape of the name, bad class re-asked); frontend tsc + lint + build (`/dashboard` 124 kB, chat 126 kB first load). Browser on a fake API at 375 px light/dark and every text size: no horizontal overflow at "Eng katta", size survives reload; 1280 px layout unchanged. **Not verified**: real Telegram, real phones, the migration on the production DB.
 - **Live** (owner: "Yes, go live"): commit `967d4b9` pushed to main. Railway deploy `7da3ceb1` SUCCESS, migration `20261210000000_student_name_class` applied, webhook registered, `/api/health` 200, unauthenticated list 401. Vercel production Ready; landing serves the new copy and the text-size script.
-- **Open, owner decision** (flagged by the automatic security review after the push): (1) names are self-declared, so a student can type someone else's name; no roster check. (2) A student who wrote before 2026-12-10 under the anonymity promise and gives their name later is named on those older conversations too; fix would be a name snapshot per conversation, or hiding names on conversations created before the change.
+- **Open, owner decision** (flagged by the automatic security review after the push): (1) names are self-declared, so a student can type someone else's name; no roster check. (2) A student who wrote before 2026-12-10 under the anonymity promise and gives their name later is named on those older conversations too. **Owner decided (2026-12-10): "No, show names"**: names show on older conversations as well; no per-conversation snapshot.
 - **Still promises anonymity**: `docs/poster/` ("Ismingiz ko‘rinmaydi", "maxfiy"), made in another session; needs a new version before printing.
 
 ### 2026-12-10 · A4 school poster for the bot

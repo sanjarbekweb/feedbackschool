@@ -19,7 +19,7 @@ import { CONNECTION, isActive, roleOf } from '@/components/sidebar';
 const TABS = [
   { label: 'Kutmoqda', href: '/dashboard', icon: Clock, exact: true, badge: true, also: '/dashboard/unanswered' },
   { label: 'Murojaatlar', href: '/dashboard/inbox', icon: Inbox },
-  { label: 'O‘quvchilar', href: '/dashboard/students', icon: Users },
+  { label: 'Yozganlar', href: '/dashboard/students', icon: Users },
 ];
 
 const MORE = [

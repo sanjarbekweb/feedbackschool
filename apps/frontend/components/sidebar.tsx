@@ -15,7 +15,7 @@ export const NAV_ITEMS = [
   { label: 'Barcha murojaatlar', short: 'Murojaatlar', href: '/dashboard/inbox', icon: Inbox },
   { label: 'Javob kutilmoqda', short: 'Kutilmoqda', href: '/dashboard/unanswered', icon: Clock, badge: true },
   { label: 'Javob berilganlar', short: 'Javoblar', href: '/dashboard/answered', icon: CheckCircle2 },
-  { label: 'O‘quvchilar', short: 'O‘quvchilar', href: '/dashboard/students', icon: Users },
+  { label: 'Yozganlar', short: 'Yozganlar', href: '/dashboard/students', icon: Users },
   { label: 'Statistika', short: 'Statistika', href: '/dashboard/statistics', icon: BarChart3 },
   { label: 'Sozlamalar', short: 'Sozlamalar', href: '/dashboard/settings', icon: Settings },
 ];
